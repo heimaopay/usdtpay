@@ -17,9 +17,8 @@
           </a-input-password>
         </a-form-item>
         <a-form-item field="remember">
-          <div class="remember">
+                    <div class="remember">
             <a-checkbox v-model="form.remember">记住密码</a-checkbox>
-            <div class="forgot-password" @click="handleForgotPassword">忘记密码</div>
           </div>
         </a-form-item>
         <a-form-item>
@@ -126,13 +125,8 @@ const onLogin = async () => {
   arcoMessage("success", "登录成功");
   // 跳转首页
   router.replace("/home");
-  // 设置字典
+    // 设置字典
   // useSystemStore().setDictData();
-};
-
-// 忘记密码
-const handleForgotPassword = () => {
-  window.open("https://github.com/v03413/BEpusdt", "_blank");
 };
 </script>
 

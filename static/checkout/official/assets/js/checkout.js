@@ -679,9 +679,11 @@
         document.getElementById('orderFiatQ').textContent = d.fiat || '';
         document.getElementById('payAmountQ').textContent = amount + ' ' + currency;
         document.getElementById('payNetworkQ').textContent = _t('networkPrefix', '区块网络 · ') + netName;
-        document.getElementById('orderIdQ').textContent = d.order_id || '--';
+                document.getElementById('orderIdQ').textContent = d.order_id || '--';
         var paymentAddress = d.token || d.address || '';
         renderWalletAddress(paymentAddress);
+        var confirmAddr = document.getElementById('confirmAddrText');
+        if (confirmAddr) confirmAddr.textContent = paymentAddress || '--';
         var addr = document.getElementById('addressLabelQ');
         if (addr) addr.textContent = _t('receivingAddress', '收款地址');
         $('#qrcode').empty().qrcode({ text: paymentAddress, width: 200, height: 200 });
@@ -746,9 +748,27 @@
             });
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
+            document.addEventListener('DOMContentLoaded', function () {
         var parts = window.location.pathname.split('/');
         gTradeId = parts[parts.length - 1];
+
+        // 地址确认：展开/收起 + 确认
+        var toggleBtn = document.getElementById('addrCheckToggle');
+        var panel = document.getElementById('addrCheckPanel');
+        var okBtn = document.getElementById('addrCheckOk');
+        if (toggleBtn && panel) {
+            toggleBtn.addEventListener('click', function () {
+                var open = panel.classList.toggle('open');
+                toggleBtn.classList.toggle('active', open);
+            });
+        }
+        if (okBtn && panel) {
+            okBtn.addEventListener('click', function () {
+                panel.classList.remove('open');
+                if (toggleBtn) toggleBtn.classList.remove('active');
+            });
+        }
+
         if (!gTradeId) return;
         var ready = (window.Payment && Payment.initI18n) ? Payment.initI18n() : Promise.resolve();
         ready.then(loadOrder);
