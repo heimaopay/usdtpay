@@ -75,7 +75,7 @@ func Response(ctx *gin.Context, code int, data ...any) {
 			d.Data = data[0]
 		}
 		if len(data) == 2 {
-			d.Total = data[1].(int64)
+			if t, ok := data[1].(int64); ok { d.Total = t } else if t, ok := data[1].(int); ok { d.Total = int64(t) }
 		}
 	}
 

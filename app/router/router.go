@@ -4,6 +4,8 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"path"
+	"strings"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/memstore"
@@ -61,6 +63,7 @@ func Handler() *gin.Engine {
 		staticInit(engine)
 		epusdtInit(engine)
 		epayInit(engine)
+		payInit(engine)
 		adminInit(engine)
 		authInit(engine)
 	}
@@ -117,15 +120,36 @@ func sessionAuth() gin.HandlerFunc {
 
 func noRoute() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		if ctx.Request.URL.Path == model.GetC(model.AdminSecure) {
+		p := ctx.Request.URL.Path
+
+		// 安全入口：同时兼容根路径部署与 /secure 前缀部署
+		entrance := model.GetC(model.AdminSecure)
+		if entrance != "" && (p == entrance || p == "/secure"+entrance) {
 			session := sessions.Default(ctx)
 			session.Set(conf.AdminSecureK, true)
 			_ = session.Save()
 
-			ctx.Redirect(302, "/#/login")
+			ctx.Redirect(http.StatusFound, "/#/login")
 
 			return
 		}
+
+		// 后台 SPA 兜底：/secure、/secure/、/secure/<任意前端路由> 全部回落到 secure.html，
+		// 解决 hash/history 路由下刷新或直接访问后台子路径时 Gin 返回 404 的问题。
+		// 此处只输出静态入口 HTML，所有数据接口仍由 sessionAuth 的 secureRoute 双重校验保护。
+		if p == "/secure" || strings.HasPrefix(p, "/secure/") {
+			// 带扩展名的请求当作静态资源，缺失时返回真正的 404，避免把 HTML 当 js/css 返回。
+			if path.Ext(p) != "" {
+				ctx.Status(http.StatusNotFound)
+				return
+			}
+
+			ctx.HTML(http.StatusOK, "secure.html", gin.H{})
+
+			return
+		}
+
+		ctx.Status(http.StatusNotFound)
 	}
 }
 

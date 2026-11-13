@@ -1,16 +1,18 @@
 package admin
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/v03413/bepusdt/app/conf"
 	"github.com/v03413/bepusdt/app/handler/base"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/notifier"
-	"github.com/v03413/bepusdt/app/utils"
+	"gorm.io/gorm"
 )
 
 type Conf struct {
@@ -32,6 +34,125 @@ type notifierConf struct {
 	Params  json.RawMessage `json:"params" binding:"required"`
 }
 
+// allowedConfKeys 允许通过 /api/conf 写接口修改的配置键白名单。
+// 管理员账号/密码/入口/密钥/登录信息（admin_*）与安装锁等敏感键一律不在其中，
+// 这些键只允许由 CLI reset 或认证流程内部写入。
+var allowedConfKeys = func() map[model.ConfKey]struct{} {
+	keys := []model.ConfKey{
+		model.ApiAuthToken,
+		model.ApiAppUri,
+		model.AtomUSDT,
+		model.AtomUSDC,
+		model.AtomTRX,
+		model.AtomBNB,
+		model.AtomETH,
+		model.AtomGRAM,
+		model.MonitorMinAmount,
+		model.PaymentMinAmount,
+		model.PaymentMaxAmount,
+		model.PaymentTimeout,
+		model.PaymentCheckout,
+		model.PaymentMatchMode,
+		model.PaymentSupportUrl,
+		model.PaymentMerchantName,
+		model.PaymentQrcodeUrl,
+		model.PaymentLookbackHour,
+		model.PaymentNetworkSort,
+		model.RpcEndpointPlasma,
+		model.RpcEndpointBsc,
+		model.RpcEndpointSolana,
+		model.RpcEndpointXlayer,
+		model.RpcEndpointPolygon,
+		model.RpcEndpointArbitrum,
+		model.RpcEndpointEthereum,
+		model.RpcEndpointBase,
+		model.RpcEndpointAptos,
+		model.RpcEndpointTron,
+		model.RpcEndpointTronGridApiKey,
+		model.RpcGlobalConfigUrlTon,
+		model.RateSyncCoingeckoApiUrl,
+		model.RateSyncCoingeckoApiKey,
+		model.RateSyncInterval,
+		model.RateSyncHistoryDays,
+		model.RateSource,
+		model.RateC2CEnabledExchanges,
+		model.RateC2CPayEnabled,
+		model.RateC2CMinFinishRate,
+		model.RateC2CMinOrders,
+		model.RateC2CCombine,
+		model.RateC2CExchange,
+		model.NotifyMaxRetry,
+		model.BlockHeightMaxDiff,
+		model.BlockOffsetConfirm,
+		model.MqttHost,
+		model.MqttPort,
+		model.MqttUser,
+		model.MqttPass,
+		model.MqttPublishQos,
+		model.MqttTopicPrefix,
+		model.MqttNetworks,
+		model.NotifierParams,
+		model.NotifierChannel,
+		model.HomeRedirectUrl,
+	}
+
+	m := make(map[model.ConfKey]struct{}, len(keys))
+	for _, k := range keys {
+		m[k] = struct{}{}
+	}
+
+	return m
+}()
+
+// allowedConfKeyPrefixes 受控的动态配置键族；键名剩余部分只允许小写字母、数字和下划线。
+var allowedConfKeyPrefixes = []string{"rate_c2c_rank_", "rate_float_"}
+
+// checkWritableConfKey 校验配置键，返回规范化后的键；拒绝一切敏感键和未登记键。
+func checkWritableConfKey(raw string) (model.ConfKey, error) {
+	key := strings.ToLower(strings.TrimSpace(raw))
+	if key == "" {
+
+		return "", fmt.Errorf("配置键不能为空")
+	}
+
+	// 硬性拒绝：即便已登录，也不允许经 HTTP 接口改写管理员凭据或后台入口
+	if strings.HasPrefix(key, "admin_") {
+
+		return "", fmt.Errorf("禁止通过接口修改管理员凭据或入口配置：%s", key)
+	}
+
+	k := model.ConfKey(key)
+	if _, ok := allowedConfKeys[k]; ok {
+
+		return k, nil
+	}
+
+	for _, prefix := range allowedConfKeyPrefixes {
+		tail := strings.TrimPrefix(key, prefix)
+		if tail != key && isSafeConfKeyTail(tail) {
+
+			return k, nil
+		}
+	}
+
+	return "", fmt.Errorf("不允许修改的配置键：%s", key)
+}
+
+func isSafeConfKeyTail(tail string) bool {
+	if tail == "" || len(tail) > 32 {
+
+		return false
+	}
+	for _, c := range tail {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+
+			return false
+		}
+	}
+
+	return true
+}
+
 func (Conf) Set(ctx *gin.Context) {
 	var req confReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -40,11 +161,26 @@ func (Conf) Set(ctx *gin.Context) {
 		return
 	}
 
-	model.SetK(model.ConfKey(strings.TrimSpace(req.Key)), strings.TrimSpace(req.Value))
+	key, err := checkWritableConfKey(req.Key)
+	if err != nil {
+		base.BadRequest(ctx, err.Error())
 
-	defer model.RefreshC()
+		return
+	}
+
+	// SetK 在事务提交成功后自行刷新缓存；写失败必须返回 5xx，不能回显“配置成功”
+	if err := model.SetK(key, strings.TrimSpace(req.Value)); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
 
 	base.Ok(ctx, "配置成功")
+}
+
+func isSensitiveConf(k string) bool {
+	l := strings.ToLower(k)
+	return strings.HasPrefix(l, "admin_") || strings.Contains(l, "key") || strings.Contains(l, "token") || strings.Contains(l, "password") || strings.Contains(l, "notifier")
 }
 
 func (Conf) Get(ctx *gin.Context) {
@@ -52,6 +188,12 @@ func (Conf) Get(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		base.BadRequest(ctx, err.Error())
 
+		return
+	}
+
+	// 【高危修复】禁止读取 admin_ 开头，或包含 key、token、password、notifier 的敏感配置
+	if isSensitiveConf(req.Key) {
+		base.Ok(ctx, gin.H{"key": req.Key, "value": "******"})
 		return
 	}
 
@@ -66,7 +208,20 @@ func (Conf) Del(ctx *gin.Context) {
 		return
 	}
 
-	model.Db.Where("k = ?", req.Key).Delete(&model.Conf{})
+	key, err := checkWritableConfKey(req.Key)
+	if err != nil {
+		base.BadRequest(ctx, err.Error())
+
+		return
+	}
+
+	if err := model.Db.Where("k = ?", string(key)).Delete(&model.Conf{}).Error; err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
+
+	defer model.RefreshC()
 
 	base.Ok(ctx, "删除成功")
 }
@@ -79,12 +234,36 @@ func (Conf) Gets(ctx *gin.Context) {
 		return
 	}
 
-	var items = make([]model.Conf, 0)
-	model.Db.Where("k IN ?", req.Keys).Find(&items)
+	// 【高危修复】批量查询时拦截敏感配置，命中直接返回 ******，不查询也不返回真实值
+	data := gin.H{}
+	safeKeys := make([]string, 0, len(req.Keys))
+	for _, k := range req.Keys {
+		if isSensitiveConf(k) {
+			data[k] = "******"
+			continue
+		}
+		safeKeys = append(safeKeys, k)
+	}
 
-	var data = gin.H{}
+	if len(safeKeys) == 0 {
+		base.Ok(ctx, data)
+		return
+	}
+
+	var items = make([]model.Conf, 0)
+	if err := model.Db.Where("k IN ?", safeKeys).Find(&items).Error; err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
+
 	for _, item := range items {
-		data[string(item.K)] = item.V
+		key := string(item.K)
+		if isSensitiveConf(key) {
+			data[key] = "******"
+			continue
+		}
+		data[key] = item.V
 	}
 
 	base.Ok(ctx, data)
@@ -97,20 +276,48 @@ func (Conf) Sets(ctx *gin.Context) {
 
 		return
 	}
+	if len(req) == 0 {
+		base.BadRequest(ctx, "配置列表不能为空")
 
-	keys := make([]string, 0)
-	data := make([]model.Conf, 0)
-	for _, item := range req {
-		var k = strings.TrimSpace(item.Key)
-		var v = strings.TrimSpace(item.Value)
-		keys = append(keys, k)
-		data = append(data, model.Conf{K: model.ConfKey(k), V: v})
+		return
 	}
 
-	model.Db.Where("k IN ?", keys).Delete(&model.Conf{})
-	model.Db.Create(&data)
+	keys := make([]string, 0, len(req))
+	data := make([]model.Conf, 0, len(req))
+	seen := make(map[model.ConfKey]struct{}, len(req))
+	for _, item := range req {
+		key, err := checkWritableConfKey(item.Key)
+		if err != nil {
+			base.BadRequest(ctx, err.Error())
 
-	defer model.RefreshC()
+			return
+		}
+		if _, ok := seen[key]; ok {
+			base.BadRequest(ctx, fmt.Sprintf("配置键重复：%s", key))
+
+			return
+		}
+		seen[key] = struct{}{}
+
+		keys = append(keys, string(key))
+		data = append(data, model.Conf{K: key, V: strings.TrimSpace(item.Value)})
+	}
+
+	// 删除与写入放进同一事务，避免中途失败造成配置丢失
+	if err := model.Db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("k IN ?", keys).Delete(&model.Conf{}).Error; err != nil {
+
+			return err
+		}
+
+		return tx.Create(&data).Error
+	}); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
+
+	model.RefreshC()
 
 	base.Ok(ctx, "配置成功")
 }
@@ -133,7 +340,11 @@ func (Conf) Rpc(ctx *gin.Context) {
 
 	var rpc = make(map[model.ConfKey]string)
 	var items = make([]model.Conf, 0)
-	model.Db.Where("k IN ?", keys).Find(&items)
+	if err := model.Db.Where("k IN ?", keys).Find(&items).Error; err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
 	for _, item := range items {
 		rpc[item.K] = item.V
 	}
@@ -153,11 +364,23 @@ func (Conf) Notifier(ctx *gin.Context) {
 	}
 
 	var keys = []string{string(model.NotifierChannel), string(model.NotifierParams)}
-	model.Db.Where("k IN ?", keys).Delete(&model.Conf{})
-	model.Db.Create(&[]model.Conf{
-		{K: model.NotifierChannel, V: req.Channel},
-		{K: model.NotifierParams, V: string(req.Params)},
-	})
+	if err := model.Db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("k IN ?", keys).Delete(&model.Conf{}).Error; err != nil {
+
+			return err
+		}
+
+		return tx.Create(&[]model.Conf{
+			{K: model.NotifierChannel, V: req.Channel},
+			{K: model.NotifierParams, V: string(req.Params)},
+		}).Error
+	}); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
+
+	model.RefreshC()
 
 	base.Ok(ctx, "配置成功")
 }
@@ -178,7 +401,19 @@ func (Conf) CheckoutList(ctx *gin.Context) {
 }
 
 func (Conf) ResetApiAuthToken(ctx *gin.Context) {
-	model.SetK(model.ApiAuthToken, strings.ToUpper(utils.Md5String(utils.StrSha256(time.Now().String()))))
+	// 用 crypto/rand 生成令牌，取代 time.Now() + SHA256 + MD5 的可预测方案
+	var tokenBytes = make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		base.Error(ctx, fmt.Errorf("生成 API 令牌失败: %w", err))
+
+		return
+	}
+
+	if err := model.SetK(model.ApiAuthToken, strings.ToUpper(hex.EncodeToString(tokenBytes))); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
 
 	base.Ok(ctx, "重置成功")
 }

@@ -35,7 +35,6 @@ func getStat(net string) *stat {
 }
 
 func RecordSuccess(net, block string) {
-	last.Store(net, info{Block: block, Succ: GetSuccessRate(net), Time: time.Now().Unix()})
 	s := getStat(net)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -51,6 +50,10 @@ func RecordSuccess(net, block string) {
 	if s.total < maxRecords {
 		s.total++
 	}
+
+	// 计数更新完毕后再在同一把锁内写 last：
+	// 既保证 last 是本次更新后的快照，也避免与其他并发 Record 交错导致统计错配。
+	last.Store(net, info{Block: block, Succ: successRateLocked(s), Time: time.Now().Unix()})
 }
 
 func RecordFailure(net string) {
@@ -67,6 +70,20 @@ func RecordFailure(net string) {
 	if s.total < maxRecords {
 		s.total++
 	}
+
+	// 失败同样刷新 last，否则故障在监控面板上完全隐身（Succ/Time 会停留在上一次成功）
+	last.Store(net, info{Block: "failure", Succ: successRateLocked(s), Time: time.Now().Unix()})
+}
+
+// successRateLocked 必须在持有 s.mu（读锁或写锁）时调用，
+// 不能在写锁内调用 GetSuccessRate，否则 RWMutex 会自锁死。
+func successRateLocked(s *stat) string {
+	if s.total == 0 {
+
+		return "100.00%"
+	}
+
+	return fmt.Sprintf("%.2f%%", float64(s.succ)/float64(s.total)*100)
 }
 
 func GetStats() map[string]info {
@@ -85,9 +102,5 @@ func GetSuccessRate(net string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.total == 0 {
-		return "100.00%"
-	}
-
-	return fmt.Sprintf("%.2f%%", float64(s.succ)/float64(s.total)*100)
+	return successRateLocked(s)
 }

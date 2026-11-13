@@ -56,7 +56,15 @@ func start(ctx context.Context, cmd *cli.Command) error {
 
 	// 启动 Web 服务器
 	var listen = cmd.String("listen")
-	var srv = &http.Server{Addr: listen, Handler: router.Handler()}
+	// 超时配置用于防御慢请求头攻击（Slowloris）等连接资源耗尽
+	var srv = &http.Server{
+		Addr:              listen,
+		Handler:           router.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
 	log.Info("web server Start listen", listen)
 

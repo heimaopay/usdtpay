@@ -56,4 +56,23 @@ func adminInit(e *gin.Engine) {
 	{
 		PostRegister(dashboardRtr, "/home", true, dashboardHdr.Home)
 	}
+
+	var merchantRtr = e.Group("/api/merchant")
+	var merchantHdr = new(admin.Merchant)
+	{
+		PostRegister(merchantRtr, "/add", true, merchantHdr.Add)
+		PostRegister(merchantRtr, "/list", true, merchantHdr.List)
+		PostRegister(merchantRtr, "/mod", true, merchantHdr.Mod)
+		PostRegister(merchantRtr, "/del", true, merchantHdr.Del)
+		PostRegister(merchantRtr, "/options", true, merchantHdr.Options)
+	}
+
+	var upstreamRtr = e.Group("/api/upstream")
+	var upstreamHdr = new(admin.Upstream)
+	{
+		PostRegister(upstreamRtr, "/add", true, upstreamHdr.Add)
+		PostRegister(upstreamRtr, "/list", true, upstreamHdr.List)
+		PostRegister(upstreamRtr, "/mod", true, upstreamHdr.Mod)
+		PostRegister(upstreamRtr, "/del", true, upstreamHdr.Del)
+	}
 }

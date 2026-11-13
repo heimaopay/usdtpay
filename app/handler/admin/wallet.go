@@ -101,7 +101,7 @@ func (Wallet) List(ctx *gin.Context) {
 
 	db.Model(&model.Wallet{}).Count(&total)
 
-	err := db.Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + req.Sort).Find(&data).Error
+	err := db.Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + model.SafeSort(req.Sort)).Find(&data).Error
 	if err != nil {
 		base.Response(ctx, 400, err.Error())
 

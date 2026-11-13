@@ -1,14 +1,5 @@
-tmp
-toml
-.DS_Store
-.env
-.idea
-conf.toml
-# Added by goreleaser init:
+﻿node_modules/
 dist/
-static/web
-static/secure
-*.log
-AGENTS.md
-.ai-code-tracker.json
-.vscode/
+*.exe
+*.tar.gz
+.env

@@ -411,8 +411,10 @@ func (Epusdt) Info(ctx *gin.Context) {
 		"expired_at":    order.ExpiredAt.Unix(),              // 截止时间
 		"created_at":    order.CreatedAt.Time().Unix(),       // 创建时间
 		"trade_url":     order.GetTxUrl(),                    // 链上详情
-		"support_url":   model.GetC(model.PaymentSupportUrl), // 客服链接
-		"redirect_url":  order.RedirectUrl(),                 // 跳转地址
+		"support_url":   model.GetC(model.PaymentSupportUrl),   // 客服链接
+		"merchant_name": model.GetC(model.PaymentMerchantName), // 收银台商户名
+		"qrcode_url":    model.GetC(model.PaymentQrcodeUrl),    // 后台上传的备用收款码
+		"redirect_url":  order.RedirectUrl(),                   // 跳转地址
 		"reselect":      order.CanReselectPayment(),          // 是否允许确认交易类型后重选
 	}))
 }

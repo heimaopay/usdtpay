@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"time"
 
@@ -10,7 +12,6 @@ import (
 	"github.com/v03413/bepusdt/app/conf"
 	"github.com/v03413/bepusdt/app/handler/base"
 	"github.com/v03413/bepusdt/app/model"
-	"github.com/v03413/bepusdt/app/utils"
 	"github.com/v03413/go-cache"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -293,6 +294,50 @@ func (Auth) Menu(ctx *gin.Context) {
 			Children: nil,
 		},
 		{
+			Id:        "08",
+			Path:      "/merchant",
+			Name:      "merchant",
+			Component: "merchant/merchant",
+			Meta: meta{
+				Title:     "merchant",
+				Hide:      false,
+				Disable:   false,
+				KeepAlive: true,
+				Affix:     false,
+				Link:      "",
+				Iframe:    false,
+				IsFull:    false,
+				Roles:     []string{"admin"},
+				SvgIcon:   "classify",
+				Icon:      "",
+				Sort:      1,
+				Type:      2,
+			},
+			Children: nil,
+		},
+		{
+			Id:        "09",
+			Path:      "/upstream",
+			Name:      "upstream",
+			Component: "upstream/upstream",
+			Meta: meta{
+				Title:     "upstream",
+				Hide:      false,
+				Disable:   false,
+				KeepAlive: true,
+				Affix:     false,
+				Link:      "",
+				Iframe:    false,
+				IsFull:    false,
+				Roles:     []string{"admin"},
+				SvgIcon:   "directives",
+				Icon:      "",
+				Sort:      1,
+				Type:      2,
+			},
+			Children: nil,
+		},
+		{
 			Id:        "07",
 			Path:      "/github-api-doc",
 			Name:      "github-api-doc",
@@ -340,9 +385,13 @@ func (Auth) Login(ctx *gin.Context) {
 		return
 	}
 
-	rand, _ := utils.GenerateTradeId()
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		base.Error(ctx, err)
 
-	var token = utils.StrSha256(rand + ctx.ClientIP())
+		return
+	}
+	token := hex.EncodeToString(tokenBytes)
 
 	cache.Set(conf.AdminTokenK, token, time.Hour*24)
 
@@ -390,9 +439,19 @@ func (Auth) SetPassword(ctx *gin.Context) {
 		return
 	}
 
-	hash, _ := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		base.Error(ctx, err)
 
-	model.SetK(model.AdminPassword, string(hash))
+		return
+	}
+
+	if err := model.SetK(model.AdminPassword, string(hash)); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
+
 	cache.Set(conf.AdminTokenK, "", -1)
 
 	base.Ok(ctx, "修改成功，请重新登录")

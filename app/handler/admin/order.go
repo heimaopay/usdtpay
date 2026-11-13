@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"math"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -50,6 +51,14 @@ func (Order) Create(ctx *gin.Context) {
 		return
 	}
 
+	if math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) || req.Amount <= 0 {
+		base.Response(ctx, 400, gin.H{
+			"status":  "failed",
+			"message": "金额必须大于0",
+		})
+		return
+	}
+
 	host := utils.GetRequestHost(ctx.Request)
 
 	// 创建待付款订单
@@ -65,7 +74,7 @@ func (Order) Create(ctx *gin.Context) {
 	if err != nil {
 		base.Response(ctx, 400, gin.H{
 			"status":  "failed",
-			"message": "failed to create order: " + err.Error(),
+			"message": "创建订单失败，请稍后重试",
 		})
 		return
 	}
@@ -148,7 +157,7 @@ func (Order) List(ctx *gin.Context) {
 
 	db.Model(&model.Order{}).Count(&total)
 
-	err := db.Preload("Wallet").Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + req.Sort).Find(&data).Error
+	err := db.Preload("Wallet").Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + model.SafeSort(req.Sort)).Find(&data).Error
 	if err != nil {
 		base.Response(ctx, 400, err.Error())
 
@@ -201,8 +210,8 @@ func (Order) Paid(ctx *gin.Context) {
 		return
 	}
 
-	if order.Status == model.OrderStatusCanceled {
-		base.BadRequest(ctx, "交易已取消，无法补单")
+	if order.Status != model.OrderStatusWaiting && order.Status != model.OrderStatusConfirming {
+		base.BadRequest(ctx, "订单状态不允许补单")
 
 		return
 	}
@@ -214,9 +223,16 @@ func (Order) Paid(ctx *gin.Context) {
 		"confirmed_at": model.Datetime(confirmedAt),
 	}
 
-	err := model.Db.Model(&order).Updates(update).Error
-	if err != nil {
-		base.Error(ctx, err)
+	result := model.Db.Model(&model.Order{}).
+		Where("id = ? AND status IN ?", order.ID, []uint8{model.OrderStatusWaiting, model.OrderStatusConfirming}).
+		Updates(update)
+	if result.Error != nil {
+		base.Error(ctx, result.Error)
+
+		return
+	}
+	if result.RowsAffected == 0 {
+		base.BadRequest(ctx, "订单状态已变更，无法补单")
 
 		return
 	}

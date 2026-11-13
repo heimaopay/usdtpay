@@ -52,6 +52,8 @@ const (
 	PaymentCheckout     ConfKey = "payment_checkout"      // 收银台模板
 	PaymentMatchMode    ConfKey = "payment_match_mode"    // 订单金额匹配模式
 	PaymentSupportUrl   ConfKey = "payment_support_url"   // 订单支付客服链接
+	PaymentMerchantName ConfKey = "payment_merchant_name" // 收银台顶部展示的商户名
+	PaymentQrcodeUrl    ConfKey = "payment_qrcode_url"    // 后台上传的备用收款二维码地址
 	PaymentLookbackHour ConfKey = "payment_lookback_hour" // 订单回溯时间
 	PaymentNetworkSort  ConfKey = "payment_network_sort"  // 收银台网络顺序，逗号分隔
 
@@ -73,6 +75,14 @@ const (
 	RateSyncInterval        ConfKey = "rate_sync_interval"          // 汇率同步间隔，单位秒
 	RateSyncHistoryDays     ConfKey = "rate_sync_history_days"      // 历史汇率保存天数
 
+	RateSource              ConfKey = "rate_source"                // 汇率来源：coingecko / c2c
+	RateC2CEnabledExchanges ConfKey = "rate_c2c_enabled_exchanges" // C2C 汇率：启用的交易所
+	RateC2CPayEnabled       ConfKey = "rate_c2c_pay_enabled"       // C2C 汇率：启用的支付方式
+	RateC2CMinFinishRate    ConfKey = "rate_c2c_min_finish_rate"   // C2C 汇率：信誉商家最低完成率
+	RateC2CMinOrders        ConfKey = "rate_c2c_min_orders"        // C2C 汇率：信誉商家最低成交笔数
+	RateC2CCombine          ConfKey = "rate_c2c_combine"           // C2C 汇率：多源汇总方式
+	RateC2CExchange         ConfKey = "rate_c2c_exchange"          // C2C 汇率：combine=first 时指定的优先交易所
+
 	NotifyMaxRetry     ConfKey = "notify_max_retry"      // 最大重试次数，订单回调失败
 	BlockHeightMaxDiff ConfKey = "block_height_max_diff" // 区块高度最大差值，超过此值则以当前区块高度为准，重新开始扫描
 	BlockOffsetConfirm ConfKey = "block_offset_confirm"  // 区块偏移确认数，扫描时以当前区块高度减去此偏移量为准，避免重链导致的订单回调失败
@@ -91,6 +101,13 @@ const (
 	SystemInstallLock ConfKey = "system_install_lock" // 系统安装锁
 	HomeRedirectUrl   ConfKey = "home_redirect_url"
 )
+
+// 汇率来源可选值，对应 bep_conf 中的 rate_source
+const (
+	RateSourceCoingecko = "coingecko" // 仅 CoinGecko（默认，兼容未配置的历史版本）
+	RateSourceC2C       = "c2c"       // CoinGecko 全量 + C2C USDT/CNY 补充
+)
+
 const (
 	CNY Fiat = "CNY"
 	USD Fiat = "USD"

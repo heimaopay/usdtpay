@@ -46,11 +46,14 @@ var defaultConf = map[ConfKey]string{
 	PaymentCheckout:         "official", // 官方模板
 	PaymentMatchMode:        string(Classic),
 	PaymentSupportUrl:       "",
+	PaymentMerchantName:     "我的收款网关",
+	PaymentQrcodeUrl:        "",
 	PaymentLookbackHour:     "3",
 	PaymentNetworkSort:      "",
 	SystemInstallLock:       "0",
 	RateSyncCoingeckoApiUrl: "https://api.coingecko.com",
 	RateSyncHistoryDays:     "30",
+	RateSource:              RateSourceCoingecko,
 	MqttTopicPrefix:         "bepusdt",
 	HomeRedirectUrl:         "",
 }
@@ -65,23 +68,30 @@ func (c Conf) TableName() string {
 	return "bep_conf"
 }
 
-func SetK(k ConfKey, v string) {
-	if err = Db.Transaction(func(db *gorm.DB) error {
-		if err2 := db.Where("k = ?", k).Delete(&Conf{}).Error; err2 != nil {
+// SetK 写入配置项，失败时返回错误交由调用方处理。
+// 缓存刷新必须在事务成功提交之后进行，否则会把未提交（或已回滚）的值读进缓存。
+func SetK(k ConfKey, v string) error {
+	if err := Db.Transaction(func(db *gorm.DB) error {
+		if err := db.Where("k = ?", k).Delete(&Conf{}).Error; err != nil {
 
-			return err2
+			return err
 		}
-		if err2 := db.Create(&Conf{K: k, V: v}).Error; err2 != nil {
+		if err := db.Create(&Conf{K: k, V: v}).Error; err != nil {
 
-			return err2
+			return err
 		}
-
-		defer RefreshC()
 
 		return nil
 	}); err != nil {
+		// 兼容未检查返回值的历史调用点，避免错误被彻底吞掉
 		_, _ = fmt.Fprintln(os.Stderr, fmt.Sprintf("设置配置项 %s 错误：%s", k, err.Error()))
+
+		return fmt.Errorf("设置配置项 %s 错误：%w", k, err)
 	}
+
+	RefreshC()
+
+	return nil
 }
 
 func GetK(k ConfKey) string {
@@ -262,4 +272,12 @@ func GetLookbackHour() time.Duration {
 	var num = cast.ToInt(GetC(PaymentLookbackHour))
 
 	return time.Duration(num) * hour
+}
+
+// SafeSort 防止 SQL 注入的白名单排序
+func SafeSort(s string) string {
+if strings.ToLower(strings.TrimSpace(s)) == "asc" {
+return "ASC"
+}
+return "DESC"
 }

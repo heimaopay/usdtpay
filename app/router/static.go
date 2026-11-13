@@ -20,6 +20,14 @@ import (
 func staticInit(e *gin.Engine) {
 	tmpl := template.New("default")
 
+	// 后台入口与静态资源必须来自同一次前端构建，缺任何一个都会表现为后台 404/白屏。
+	if _, err := fs.Stat(static.Secure, "secure/secure.html"); err != nil {
+		panic(fmt.Sprintf("内嵌后台入口 secure/secure.html 缺失，请先执行 cd web && npm run build：%v", err))
+	}
+	if _, err := fs.Stat(static.Secure, "secure/assets"); err != nil {
+		panic(fmt.Sprintf("内嵌后台资源 secure/assets 缺失，请先执行 cd web && npm run build：%v", err))
+	}
+
 	template.Must(tmpl.ParseFS(static.Secure, "secure/secure.html"))
 	template.Must(tmpl.ParseFS(static.Payment, "payment/views/*.html"))
 
@@ -132,7 +140,10 @@ func registerAssetsFromFS(e *gin.Engine, src fs.FS, baseDir, routePath string) {
 }
 
 func subFS(src fs.FS, dir string) fs.FS {
-	sub, _ := fs.Sub(src, dir)
+	sub, err := fs.Sub(src, dir)
+	if err != nil {
+		panic(fmt.Sprintf("内嵌静态资源目录 %s 无效：%v", dir, err))
+	}
 
 	return sub
 }

@@ -14,6 +14,9 @@ func init() {
 	var rate = Rate{}
 
 	Register(Task{Duration: time.Hour, Callback: rate.Clear})
+	// 每 5 秒检查一次 rate_sync_interval，到点后由 model.SyncRate 按后台 rate_source
+	// 决定只同步 CoinGecko，还是在 CoinGecko 之后追加 C2C（OKX/币安/HTX）汇率。
+	// 两个源共用同一个同步闸门，避免 C2C 频繁写入 bep_rate 把 CoinGecko 的同步一直挡掉。
 	Register(Task{Duration: time.Second * 5, Callback: rate.Sync})
 }
 
@@ -29,11 +32,18 @@ func (Rate) Sync(ctx context.Context) {
 		return
 	}
 
-	err := model.CoingeckoRate()
-	if err != nil {
+	ok, err := model.SyncRate()
+	if err == nil {
 
-		log.Warn(fmt.Sprintf("同步汇率失败: %s", err.Error()))
+		return
 	}
+	if ok {
+		log.Warn(fmt.Sprintf("同步汇率部分失败: %s", err.Error()))
+
+		return
+	}
+
+	log.Warn(fmt.Sprintf("同步汇率失败: %s", err.Error()))
 }
 
 func (Rate) Clear(ctx context.Context) {

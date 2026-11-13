@@ -16,6 +16,13 @@
               </template>
               支付颗粒度
             </a-button>
+            <!-- 【新增的 C2C 按钮：直接弹窗，不跳路由】 -->
+            <a-button type="primary" status="success" @click="c2cModalVisible = true">
+              <template #icon>
+                <icon-swap />
+              </template>
+              C2C 汇率配置
+            </a-button>
           </a-space>
         </a-col>
       </a-row>
@@ -54,6 +61,11 @@
       </a-table>
     </div>
   </div>
+
+  <!-- 【新增的 C2C 弹窗】 -->
+  <a-modal v-model:visible="c2cModalVisible" title="C2C 汇率源配置" :width="800" :footer="null">
+    <C2CConfig @save-success="getCommonTableList" />
+  </a-modal>
 
   <!-- 编辑汇率语法模态框 -->
   <a-modal
@@ -193,75 +205,22 @@
   >
     <a-form ref="atomFormRef" :model="atomForm" layout="vertical">
       <a-form-item label="USDT 颗粒度">
-        <a-input-number
-          v-model="atomForm.usdt"
-          :min="0.000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.01"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.usdt" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
       </a-form-item>
-
       <a-form-item label="USDC 颗粒度">
-        <a-input-number
-          v-model="atomForm.usdc"
-          :min="0.000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.01"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.usdc" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
       </a-form-item>
-
       <a-form-item label="TRX 颗粒度">
-        <a-input-number
-          v-model="atomForm.trx"
-          :min="0.000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.01"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.trx" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
       </a-form-item>
-
       <a-form-item label="BNB 颗粒度">
-        <a-input-number
-          v-model="atomForm.bnb"
-          :min="0.00000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.00001"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.bnb" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.00001" style="width: 100%" />
       </a-form-item>
-
       <a-form-item label="ETH 颗粒度">
-        <a-input-number
-          v-model="atomForm.eth"
-          :min="0.00000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.000001"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.eth" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.000001" style="width: 100%" />
       </a-form-item>
-
       <a-form-item label="GRAM 颗粒度">
-        <a-input-number
-          v-model="atomForm.gram"
-          :min="0.00000001"
-          :max="100"
-          :precision="undefined"
-          :step="0.000001"
-          placeholder="推荐0.01"
-          style="width: 100%"
-        />
+        <a-input-number v-model="atomForm.gram" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
       </a-form-item>
 
       <div class="atom-tip">
@@ -283,6 +242,8 @@ import { getsConfAPI, setsConfAPI } from "@/api/modules/conf/index";
 import { List, EditForm } from "./syntax";
 import { getFiatFlag, getCryptoColor } from "@/views/rate/common";
 import { useLayoutModel } from "@/hooks/useLayoutModel";
+// 【新增引入】直接引入你的 C2C 组件
+import C2CConfig from "./c2c-config.vue";
 
 const { dialogWidth } = useLayoutModel();
 const editDialogWidth = computed(() => dialogWidth("480px"));
@@ -296,6 +257,9 @@ const editLoading = ref<boolean>(false);
 const editFormRef = ref();
 const syntaxType = ref<string>("");
 const syntaxValue = ref<number | undefined>(undefined);
+
+// 【新增状态控制】
+const c2cModalVisible = ref<boolean>(false);
 
 const editForm = reactive<EditForm>({
   fiat: "",
@@ -359,7 +323,6 @@ const columns = [
 
 const parseSyntax = (syntax: string) => {
   if (syntax === "" || syntax === null || syntax === undefined) return { type: "market", value: undefined };
-
   if (syntax.startsWith("~")) return { type: "~", value: parseFloat(syntax.substring(1)) };
   if (syntax.startsWith("+")) return { type: "fixed", value: parseFloat(syntax.substring(1)) };
   if (syntax.startsWith("-")) return { type: "fixed", value: -parseFloat(syntax.substring(1)) };
@@ -368,18 +331,13 @@ const parseSyntax = (syntax: string) => {
 
 const generateSyntax = () => {
   if (syntaxType.value === "market") return "";
-
   if (syntaxValue.value === undefined || syntaxValue.value === null) return "";
-
-  // 格式化数值,去除末尾的0
   const formatValue = (val: number) => {
     return parseFloat(val.toFixed(6)).toString();
   };
-
   if (syntaxType.value === "fixed") {
     return syntaxValue.value >= 0 ? "+" + formatValue(syntaxValue.value) : "-" + formatValue(Math.abs(syntaxValue.value));
   }
-
   return syntaxType.value + formatValue(syntaxValue.value);
 };
 
@@ -395,15 +353,11 @@ const getSyntaxPlaceholder = () => {
 
 const getTableSyntaxDescription = (syntax: string) => {
   if (syntax === "" || syntax === null || syntax === undefined) return "汇率随市场自由波动";
-
   const parsed = parseSyntax(syntax);
   if (parsed.value === undefined || parsed.value === null) return "";
-
-  // 格式化数值,去除末尾的0
   const formatValue = (val: number) => {
     return parseFloat(val.toFixed(6)).toString();
   };
-
   switch (parsed.type) {
     case "fixed":
       if (parsed.value > 0) return `订单汇率 = 基准汇率 + ${formatValue(parsed.value)}`;
@@ -417,13 +371,10 @@ const getTableSyntaxDescription = (syntax: string) => {
 };
 
 const getFormSyntaxDescription = () => {
-  // 格式化数值,去除末尾的0
   const formatValue = (val: number) => {
     return parseFloat(val.toFixed(6)).toString();
   };
-
   const hasValue = syntaxValue.value !== undefined && syntaxValue.value !== null;
-
   switch (syntaxType.value) {
     case "market":
       return "订单汇率 = 基准汇率，实时跟随市场波动";
@@ -470,7 +421,6 @@ const onEdit = (record: List) => {
   editForm.fiat = record.fiat;
   editForm.crypto = record.crypto;
   editForm.syntax = record.syntax;
-
   const parsed = parseSyntax(record.syntax);
   syntaxType.value = parsed.type;
   syntaxValue.value = parsed.value;
@@ -483,13 +433,11 @@ const handleEditSubmit = async () => {
       Message.error("交易对信息不完整");
       return;
     }
-
     if (syntaxType.value !== "market") {
       if (syntaxValue.value === undefined || syntaxValue.value === null) {
         Message.error("请输入有效的数值");
         return;
       }
-
       if (syntaxType.value === "~") {
         if (syntaxValue.value <= 0) {
           Message.error("比例浮动数值必须大于 0");
@@ -500,16 +448,9 @@ const handleEditSubmit = async () => {
         return;
       }
     }
-
     editLoading.value = true;
     const syntax = generateSyntax();
-
-    await setSyntaxAPI({
-      fiat: editForm.fiat,
-      crypto: editForm.crypto,
-      syntax: syntax
-    });
-
+    await setSyntaxAPI({ fiat: editForm.fiat, crypto: editForm.crypto, syntax: syntax });
     Message.success("编辑成功");
     editModalVisible.value = false;
     await getCommonTableList();
@@ -528,7 +469,6 @@ const handleEditCancel = () => {
   syntaxValue.value = undefined;
 };
 
-// 同步频率相关状态
 const syncModalVisible = ref<boolean>(false);
 const syncLoading = ref<boolean>(false);
 const syncFormRef = ref();
@@ -543,24 +483,13 @@ const syncForm = reactive({
 
 const customApiUrlPreset = "custom";
 
-// API 接口选项
 const apiUrlOptions = [
-  {
-    label: "官方接口 免费额度存在速率限制",
-    value: "https://api.coingecko.com"
-  },
-  {
-    label: "作者自建 开源免费 没有速率限制",
-    value: "https://api.bepusdt.online"
-  },
-  {
-    label: "自建接口 自行搭建并输入 URL",
-    value: customApiUrlPreset
-  }
+  { label: "官方接口 免费额度存在速率限制", value: "https://api.coingecko.com" },
+  { label: "作者自建 开源免费 没有速率限制", value: "https://api.bepusdt.online" },
+  { label: "自建接口 自行搭建并输入 URL", value: customApiUrlPreset }
 ];
 
 const normalizeApiUrl = (value: string) => value.trim().replace(/\/+$/, "");
-
 const builtInApiUrlValues = apiUrlOptions.filter(option => option.value !== customApiUrlPreset).map(option => option.value);
 
 const isValidApiUrl = (value: string) => {
@@ -579,7 +508,6 @@ const syncApiUrlForm = (value?: string) => {
     syncForm.customApiUrl = "";
     return;
   }
-
   syncForm.apiUrlPreset = customApiUrlPreset;
   syncForm.customApiUrl = apiUrl;
 };
@@ -591,13 +519,11 @@ const resetSyncForm = () => {
   syncForm.historyDays = 30;
 };
 
-// 显示同步频率模态框
 const showSyncModal = async () => {
   try {
     const res = await getsConfAPI({
       keys: ["rate_sync_interval", "rate_sync_coingecko_api_url", "rate_sync_coingecko_api_key", "rate_sync_history_days"]
     });
-
     if (res.data) {
       if (res.data.rate_sync_interval) {
         const seconds = parseInt(res.data.rate_sync_interval);
@@ -606,7 +532,6 @@ const showSyncModal = async () => {
       } else {
         syncForm.minutes = 60;
       }
-
       syncApiUrlForm(res.data.rate_sync_coingecko_api_url);
       syncForm.apiKey = res.data.rate_sync_coingecko_api_key || "";
       syncForm.historyDays = res.data.rate_sync_history_days ? parseInt(res.data.rate_sync_history_days) : 30;
@@ -618,7 +543,6 @@ const showSyncModal = async () => {
     resetSyncForm();
     Message.warning("获取当前配置失败，使用默认值");
   }
-
   syncModalVisible.value = true;
 };
 
@@ -628,7 +552,6 @@ const handleSyncSubmit = async () => {
       Message.error("请输入有效的同步频率（10-1440分钟）");
       return false;
     }
-
     const apiUrl = syncForm.apiUrlPreset === customApiUrlPreset ? normalizeApiUrl(syncForm.customApiUrl) : syncForm.apiUrlPreset;
     if (!apiUrl) {
       Message.error("请输入自建接口地址");
@@ -638,25 +561,21 @@ const handleSyncSubmit = async () => {
       Message.error("请输入有效的 API 接口地址");
       return false;
     }
-
     if (!syncForm.historyDays || syncForm.historyDays < 1 || syncForm.historyDays > 365) {
       Message.error("请输入有效的汇率保留天数（1-365天）");
       return false;
     }
-
     syncLoading.value = true;
     const seconds = syncForm.minutes * 60;
     if (syncForm.apiUrlPreset === customApiUrlPreset) {
       syncForm.customApiUrl = apiUrl;
     }
-
     await setsConfAPI([
       { key: "rate_sync_interval", value: seconds.toString() },
       { key: "rate_sync_coingecko_api_url", value: apiUrl },
       { key: "rate_sync_coingecko_api_key", value: syncForm.apiKey },
       { key: "rate_sync_history_days", value: syncForm.historyDays.toString() }
     ]);
-
     Message.success("汇率同步配置已保存");
     return true;
   } catch (error) {
@@ -674,7 +593,6 @@ const handleSyncCancel = () => {
   resetSyncForm();
 };
 
-// 支付颗粒度相关状态
 const atomModalVisible = ref<boolean>(false);
 const atomLoading = ref<boolean>(false);
 const atomFormRef = ref();
@@ -693,9 +611,7 @@ const showAtomModal = async () => {
     const res = await getsConfAPI({
       keys: ["atom_usdt", "atom_usdc", "atom_trx", "atom_eth", "atom_bnb", "atom_gram"]
     });
-
     if (res.data) {
-      console.log(res.data);
       atomForm.usdt = res.data.atom_usdt ? parseFloat(res.data.atom_usdt) : 0.01;
       atomForm.usdc = res.data.atom_usdc ? parseFloat(res.data.atom_usdc) : 0.01;
       atomForm.trx = res.data.atom_trx ? parseFloat(res.data.atom_trx) : 0.01;
@@ -707,7 +623,6 @@ const showAtomModal = async () => {
     console.error("获取支付颗粒度配置失败:", error);
     Message.warning("获取当前配置失败，使用默认值");
   }
-
   atomModalVisible.value = true;
 };
 
@@ -717,9 +632,7 @@ const handleAtomSubmit = async () => {
       Message.error("请填写所有颗粒度配置");
       return;
     }
-
     atomLoading.value = true;
-
     await setsConfAPI([
       { key: "atom_usdt", value: atomForm.usdt.toString() },
       { key: "atom_usdc", value: atomForm.usdc.toString() },
@@ -728,7 +641,6 @@ const handleAtomSubmit = async () => {
       { key: "atom_bnb", value: atomForm.bnb.toString() },
       { key: "atom_gram", value: atomForm.gram.toString() }
     ]);
-
     Message.success("支付颗粒度设置成功");
     atomModalVisible.value = false;
   } catch (error) {
@@ -801,12 +713,6 @@ getCommonTableList();
     font-size: 12px;
     margin-top: 8px;
   }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-  display: flex;
-  justify-content: flex-start; // 改为左对齐
 }
 
 .sync-modal {

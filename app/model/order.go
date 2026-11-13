@@ -59,6 +59,7 @@ const (
 	OrderApiTypeEpusdtOrder = "epusdt_order" // epusdt create-order
 	OrderApiTypeEpay        = "epay"         // 彩虹易支付
 	OrderApiTypeAdmin       = "admin"        // 管理后台
+	OrderApiTypeHeimaopay   = "heimaopay"    // heimaopay 对接规范
 )
 
 type Order struct {
@@ -87,7 +88,12 @@ type Order struct {
 	RefBlockNum       int        `gorm:"column:ref_block_num;not null;default:0;comment:区块索引" json:"ref_block_num"`
 	ExpiredAt         time.Time  `gorm:"column:expired_at;not null;comment:失效时间" json:"expired_at"`
 	ConfirmedAt       *time.Time `gorm:"column:confirmed_at;not null;comment:交易确认时间" json:"confirmed_at"`
+	MerchantId        int64      `gorm:"column:merchant_id;not null;default:0;index;comment:归属商户 0:默认" json:"merchant_id"`
 	ClientFingerprint string     `gorm:"column:client_fingerprint;type:varchar(64);not null;default:'';comment:'客户端指纹'" json:"-"`
+	// ExtParam 上游自定义透传参数，原样保存、原样回调
+	ExtParam string `gorm:"column:ext_param;type:varchar(255);not null;default:'';comment:上游透传参数" json:"ext_param"`
+	// ClientIp 上游下单时传入的客户端 IP，回调时原样返回
+	ClientIp string `gorm:"column:client_ip;type:varchar(64);not null;default:'';comment:客户端IP" json:"client_ip"`
 	AutoTimeAt
 }
 

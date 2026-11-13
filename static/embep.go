@@ -1,14 +1,22 @@
 package static
 
-import (
-	"embed"
-)
+import "embed"
 
-//go:embed secure/*
+// Secure 内嵌后台管理前端产物。
+// all: 前缀保证即使目录里存在以 . 或 _ 开头的文件也会一并嵌入，且目录匹配会递归包含
+// 整个子树：secure/secure.html（后台入口）+ secure/assets/**（js/css/svg/ttf 等静态资源）。
+// 不能用 "secure/*"：该模式在仅有 .gitignore、尚未执行前端构建的全新检出目录里会
+// 直接编译失败（隐藏文件默认被排除），导致 go build 无法通过。
+//
+//go:embed all:secure
 var Secure embed.FS
 
-//go:embed payment/*
+// Payment 内嵌支付中间页：payment/views/*.html 模板 + payment/assets/** 静态资源。
+//
+//go:embed all:payment
 var Payment embed.FS
 
-//go:embed checkout
+// Checkout 内嵌收银台模板（运行时优先使用磁盘上的 static/checkout 目录以便热更新）。
+//
+//go:embed all:checkout
 var Checkout embed.FS

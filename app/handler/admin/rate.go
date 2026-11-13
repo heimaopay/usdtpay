@@ -48,7 +48,7 @@ func (Rate) List(ctx *gin.Context) {
 
 	db.Model(&model.Rate{}).Count(&total)
 
-	err := db.Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + req.Sort).Find(&data).Error
+	err := db.Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + model.SafeSort(req.Sort)).Find(&data).Error
 	if err != nil {
 		base.Response(ctx, 400, err.Error())
 
@@ -91,15 +91,24 @@ func (Rate) SetSyntax(ctx *gin.Context) {
 		return
 	}
 
-	model.SetK(model.ConfKey("rate_float_"+req.Crypto+"_"+req.Fiat), req.Syntax)
+	if err := model.SetK(model.ConfKey("rate_float_"+req.Crypto+"_"+req.Fiat), req.Syntax); err != nil {
+		base.Error(ctx, err)
+
+		return
+	}
 
 	base.Ok(ctx, "设置成功")
 }
 
 func (Rate) Sync(ctx *gin.Context) {
-	err := model.CoingeckoRate()
+	ok, err := model.SyncRate()
+	if err != nil && !ok {
+		base.BadRequest(ctx, fmt.Sprintf("同步异常: %v", err))
+
+		return
+	}
 	if err != nil {
-		base.BadRequest(ctx, "同步异常: "+err.Error())
+		base.Ok(ctx, fmt.Sprintf("同步完成（部分汇率源失败: %v）", err))
 
 		return
 	}

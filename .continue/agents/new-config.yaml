@@ -1,0 +1,42 @@
+name: heimaopay-config
+version: 1.0.0
+schema: v1
+
+models:
+  # 1. 腾讯云 Token Plan 轻享版（智能路由，主力对话和改代码）
+  - name: 腾讯云-TokenPlan
+    provider: openai
+    model: auto
+    apiBase: https://tokenhub-intl.tencentmaas.com/plan/v3
+    apiKey: sk-tp-WdsFs66hCj9xc0lURUGaFNyv9ab3O3lPbEUGVAE1es6T3nDb
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+    defaultCompletionOptions:
+      contextLength: 128000
+      maxTokens: 8192
+
+  # 2. 腾讯云 GLM-5.3（备用大脑，如果上面的超时或报错切这个）
+  - name: 腾讯云-GLM
+    provider: openai
+    model: glm-5.3
+    apiBase: https://tokenhub-intl.tencentmaas.com/v1
+    apiKey: sk-SEktsblkYTbwfAZYAAoTVRp4Y8mnc6cW9v0FlJG7LRyQcZIE
+    roles:
+      - chat
+      - edit
+      - apply
+
+  # 3. 腾讯云 DeepSeek (代码老将)
+  - name: 腾讯云-DeepSeek
+    provider: openai
+    model: deepseek-v4-pro-202606
+    apiBase: https://tokenhub-intl.tencentmaas.com/v1
+    apiKey: sk-SEktsblkYTbwfAZYAAoTVRp4Y8mnc6cW9v0FlJG7LRyQcZIE
+    roles:
+      - chat
+      - edit
+      - apply

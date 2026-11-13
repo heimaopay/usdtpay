@@ -27,6 +27,9 @@ type OrderParams struct {
 	CurrencyLimit     string          `json:"currency_limit"`     // 限定币种
 	AddressLocked     bool            `json:"address_locked"`     // 地址独占锁定
 	ClientFingerprint string          `json:"client_fingerprint"` //  客户端指纹
+	MerchantId        int64           `json:"merchant_id"`        // 归属商户 0:默认
+	ExtParam          string          `json:"ext_param"`          // 上游透传参数，原样回调
+	ClientIp          string          `json:"client_ip"`          // 客户端 IP，回调原样返回
 }
 
 type Addr struct {
@@ -121,6 +124,9 @@ func BuildOrder(p OrderParams, trade Trade) (Order, error) {
 		Fiat:          p.Fiat,
 		Crypto:        trade.Crypto,
 		CurrencyLimit: p.CurrencyLimit,
+		MerchantId:    p.MerchantId,
+		ExtParam:      p.ExtParam,
+		ClientIp:      p.ClientIp,
 		ConfirmedAt:   &zero, // 默认填充一个0值时间，尽量避免数据库出现允许 NULL 值存在
 	}
 
@@ -203,6 +209,7 @@ func RebuildOrder(t Order, p OrderParams) (Order, error) {
 	t.TradeType = p.TradeType
 	t.Rate = fmt.Sprintf("%v", data.Rate)
 	t.ExpiredAt = CalcTradeExpiredAt(p.Timeout)
+	t.MerchantId = p.MerchantId
 
 	query := Db.Model(&Order{}).Where("id = ?", t.ID)
 	if p.ClientFingerprint != "" {
@@ -220,6 +227,9 @@ func RebuildOrder(t Order, p OrderParams) (Order, error) {
 		"rate":               t.Rate,
 		"expired_at":         t.ExpiredAt,
 		"client_fingerprint": t.ClientFingerprint,
+		"merchant_id":        p.MerchantId,
+		"ext_param":          p.ExtParam,
+		"client_ip":          p.ClientIp,
 	})
 	if res.Error != nil {
 		return t, res.Error

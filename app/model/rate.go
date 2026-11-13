@@ -122,6 +122,50 @@ func CoingeckoRate() error {
 	return nil
 }
 
+// GetRateSource 读取后台汇率来源配置；空值与未知值一律回退到 coingecko，
+// 保证没有 rate_source 这一行的老数据库升级后行为不变。
+func GetRateSource() string {
+	src := strings.ToLower(strings.TrimSpace(GetC(RateSource)))
+	if src == RateSourceC2C {
+
+		return RateSourceC2C
+	}
+
+	return RateSourceCoingecko
+}
+
+// SyncRate 按 rate_source 配置同步一次汇率，供定时任务与后台手动同步共用。
+//
+//	coingecko（默认）：只写 CoinGecko 全量汇率，与接入 C2C 之前完全一致；
+//	c2c：先写 CoinGecko 全量汇率（其它币对与历史记录保持不变），
+//	再追加一条 C2C 的 USDT/CNY 记录作为补充，不删除、不修改任何已有记录。
+//
+// GetOrderRate 取 created_at 最新的一条，因此同一轮中后写的 C2C 记录成为 USDT/CNY
+// 订单的汇率，其它币对继续使用 CoinGecko；C2C 抓取失败时自动沿用本轮 CoinGecko 汇率。
+// 返回值 ok 表示至少有一个汇率源写入成功，err 汇总各源失败原因（全部成功时为 nil）。
+func SyncRate() (bool, error) {
+	var errs []error
+	ok := false
+
+	if err := CoingeckoRate(); err != nil {
+		errs = append(errs, fmt.Errorf("CoinGecko: %w", err))
+	} else {
+		ok = true
+	}
+
+	if GetRateSource() == RateSourceC2C {
+		price, src, err := SyncC2CRate()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("C2C: %w", err))
+		} else {
+			ok = true
+			log.Info(fmt.Sprintf("C2C 汇率同步成功: USDT/CNY %.4f，来源 %s", price, src))
+		}
+	}
+
+	return ok, errors.Join(errs...)
+}
+
 func ParseFloatRate(syntax string, rawVal float64) float64 {
 	if syntax == "" {
 
