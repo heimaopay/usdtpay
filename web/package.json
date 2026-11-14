@@ -18,6 +18,13 @@
   "bugs": {
     "url": "https://github.com/WangFan-io/SnowAdmin/issues"
   },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "vue-demi",
+      "@parcel/watcher"
+    ]
+  },
   "scripts": {
     "dev": "vite",
     "build:dev": "vue-tsc && vite build --mode development",

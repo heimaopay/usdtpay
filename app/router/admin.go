@@ -67,6 +67,14 @@ func adminInit(e *gin.Engine) {
 		PostRegister(merchantRtr, "/options", true, merchantHdr.Options)
 	}
 
+	// ====== 新增：分配商户登录账号 ======
+	var merchantUserRtr = e.Group("/api/merchant/user")
+	var merchantUserHdr = new(admin.MerchantUser)
+	{
+		PostRegister(merchantUserRtr, "/add", true, merchantUserHdr.Create)
+	}
+	// ====================================
+
 	var upstreamRtr = e.Group("/api/upstream")
 	var upstreamHdr = new(admin.Upstream)
 	{

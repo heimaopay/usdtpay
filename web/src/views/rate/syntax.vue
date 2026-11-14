@@ -119,10 +119,10 @@
         </a-input-number>
       </a-form-item>
 
-      <div v-if="getFormSyntaxDescription()" class="syntax-tip">
+      <div v-if="formSyntaxDescription" class="syntax-tip">
         <a-typography-text type="secondary">
           <icon-info-circle style="margin-right: 4px" />
-          {{ getFormSyntaxDescription() }}
+          {{ formSyntaxDescription }}
         </a-typography-text>
       </div>
     </a-form>
@@ -204,23 +204,24 @@
     class="atom-modal"
   >
     <a-form ref="atomFormRef" :model="atomForm" layout="vertical">
+      <!-- 取值范围 / 精度 / 步进统一由 atomInputProps 提供，避免逐行复制出现约束不一致 -->
       <a-form-item label="USDT 颗粒度">
-        <a-input-number v-model="atomForm.usdt" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
+        <a-input-number v-model="atomForm.usdt" v-bind="atomInputProps('usdt')" style="width: 100%" />
       </a-form-item>
       <a-form-item label="USDC 颗粒度">
-        <a-input-number v-model="atomForm.usdc" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
+        <a-input-number v-model="atomForm.usdc" v-bind="atomInputProps('usdc')" style="width: 100%" />
       </a-form-item>
       <a-form-item label="TRX 颗粒度">
-        <a-input-number v-model="atomForm.trx" :min="0.000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
+        <a-input-number v-model="atomForm.trx" v-bind="atomInputProps('trx')" style="width: 100%" />
       </a-form-item>
       <a-form-item label="BNB 颗粒度">
-        <a-input-number v-model="atomForm.bnb" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.00001" style="width: 100%" />
+        <a-input-number v-model="atomForm.bnb" v-bind="atomInputProps('bnb')" style="width: 100%" />
       </a-form-item>
       <a-form-item label="ETH 颗粒度">
-        <a-input-number v-model="atomForm.eth" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.000001" style="width: 100%" />
+        <a-input-number v-model="atomForm.eth" v-bind="atomInputProps('eth')" style="width: 100%" />
       </a-form-item>
       <a-form-item label="GRAM 颗粒度">
-        <a-input-number v-model="atomForm.gram" :min="0.00000001" :max="100" :precision="undefined" :step="0.000001" placeholder="推荐0.01" style="width: 100%" />
+        <a-input-number v-model="atomForm.gram" v-bind="atomInputProps('gram')" style="width: 100%" />
       </a-form-item>
 
       <div class="atom-tip">
@@ -321,24 +322,39 @@ const columns = [
   }
 ];
 
-const parseSyntax = (syntax: string) => {
-  if (syntax === "" || syntax === null || syntax === undefined) return { type: "market", value: undefined };
-  if (syntax.startsWith("~")) return { type: "~", value: parseFloat(syntax.substring(1)) };
-  if (syntax.startsWith("+")) return { type: "fixed", value: parseFloat(syntax.substring(1)) };
-  if (syntax.startsWith("-")) return { type: "fixed", value: -parseFloat(syntax.substring(1)) };
-  return { type: "", value: parseFloat(syntax) };
+// 统一数值格式化：去掉多余的 0，并拦截 NaN/Infinity 泄漏到接口
+const formatSyntaxValue = (val: number) => {
+  if (!Number.isFinite(val)) return "";
+  return parseFloat(val.toFixed(6)).toString();
+};
+
+// 统一数值转换：空串/null/非数字统一返回 undefined，避免 NaN 参与计算与比较
+const toFiniteNumber = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === "") return undefined;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+};
+
+const parseSyntax = (syntax: string | null | undefined) => {
+  const raw = typeof syntax === "string" ? syntax.trim() : "";
+  if (!raw) return { type: "market", value: undefined };
+  if (raw.startsWith("~")) return { type: "~", value: toFiniteNumber(raw.substring(1)) };
+  if (raw.startsWith("+")) return { type: "fixed", value: toFiniteNumber(raw.substring(1)) };
+  if (raw.startsWith("-")) {
+    const value = toFiniteNumber(raw.substring(1));
+    return { type: "fixed", value: value === undefined ? undefined : -value };
+  }
+  return { type: "", value: toFiniteNumber(raw) };
 };
 
 const generateSyntax = () => {
   if (syntaxType.value === "market") return "";
-  if (syntaxValue.value === undefined || syntaxValue.value === null) return "";
-  const formatValue = (val: number) => {
-    return parseFloat(val.toFixed(6)).toString();
-  };
+  const value = toFiniteNumber(syntaxValue.value);
+  if (value === undefined) return "";
   if (syntaxType.value === "fixed") {
-    return syntaxValue.value >= 0 ? "+" + formatValue(syntaxValue.value) : "-" + formatValue(Math.abs(syntaxValue.value));
+    return value >= 0 ? `+${formatSyntaxValue(value)}` : `-${formatSyntaxValue(Math.abs(value))}`;
   }
-  return syntaxType.value + formatValue(syntaxValue.value);
+  return `${syntaxType.value}${formatSyntaxValue(value)}`;
 };
 
 const getSyntaxPlaceholder = () => {
@@ -354,64 +370,73 @@ const getSyntaxPlaceholder = () => {
 const getTableSyntaxDescription = (syntax: string) => {
   if (syntax === "" || syntax === null || syntax === undefined) return "汇率随市场自由波动";
   const parsed = parseSyntax(syntax);
-  if (parsed.value === undefined || parsed.value === null) return "";
-  const formatValue = (val: number) => {
-    return parseFloat(val.toFixed(6)).toString();
-  };
+  const value = parsed.value;
+  if (value === undefined) return "汇率规则格式异常，请重新编辑";
   switch (parsed.type) {
     case "fixed":
-      if (parsed.value > 0) return `订单汇率 = 基准汇率 + ${formatValue(parsed.value)}`;
-      if (parsed.value < 0) return `订单汇率 = 基准汇率 - ${formatValue(Math.abs(parsed.value))}`;
+      if (value > 0) return `订单汇率 = 基准汇率 + ${formatSyntaxValue(value)}`;
+      if (value < 0) return `订单汇率 = 基准汇率 - ${formatSyntaxValue(Math.abs(value))}`;
       return `订单汇率 = 基准汇率`;
     case "~":
-      return parsed.value != 1 ? `订单汇率 = 基准汇率 * ${formatValue(parsed.value)}` : `订单汇率 = 基准汇率`;
+      return value !== 1 ? `订单汇率 = 基准汇率 * ${formatSyntaxValue(value)}` : `订单汇率 = 基准汇率`;
     default:
-      return `订单汇率强制固定 ${formatValue(parsed.value)}，不随市场变化`;
+      return `订单汇率强制固定 ${formatSyntaxValue(value)}，不随市场变化`;
   }
 };
 
-const getFormSyntaxDescription = () => {
-  const formatValue = (val: number) => {
-    return parseFloat(val.toFixed(6)).toString();
-  };
-  const hasValue = syntaxValue.value !== undefined && syntaxValue.value !== null;
+// 使用 computed 缓存，避免模板中重复调用函数带来的重复格式化
+const formSyntaxDescription = computed(() => {
+  const value = toFiniteNumber(syntaxValue.value);
   switch (syntaxType.value) {
     case "market":
       return "订单汇率 = 基准汇率，实时跟随市场波动";
     case "fixed":
-      if (!hasValue) return `订单汇率 = 基准汇率 ± 数值（正数增加，负数减少）`;
-      if ((syntaxValue.value as number) > 0) return `订单汇率 = 基准汇率 + ${formatValue(syntaxValue.value as number)}`;
-      if ((syntaxValue.value as number) < 0) return `订单汇率 = 基准汇率 - ${formatValue(Math.abs(syntaxValue.value as number))}`;
-      return `订单汇率 = 基准汇率`;
+      if (value === undefined) return "订单汇率 = 基准汇率 ± 数值（正数增加，负数减少）";
+      if (value > 0) return `订单汇率 = 基准汇率 + ${formatSyntaxValue(value)}`;
+      if (value < 0) return `订单汇率 = 基准汇率 - ${formatSyntaxValue(Math.abs(value))}`;
+      return "订单汇率 = 基准汇率";
     case "~":
-      if (!hasValue) return `订单汇率 = 基准汇率 * 数值`;
-      return syntaxValue.value != 1 ? `订单汇率 = 基准汇率 * ${formatValue(syntaxValue.value as number)}` : `订单汇率 = 基准汇率`;
+      if (value === undefined) return "订单汇率 = 基准汇率 * 数值";
+      return value !== 1 ? `订单汇率 = 基准汇率 * ${formatSyntaxValue(value)}` : "订单汇率 = 基准汇率";
     default:
-      return hasValue
-        ? `订单汇率强制固定 ${formatValue(syntaxValue.value as number)}，固定汇率不会变化`
-        : `订单汇率强制固定为指定数值，固定汇率不会变化`;
+      return value !== undefined
+        ? `订单汇率强制固定 ${formatSyntaxValue(value)}，固定汇率不会变化`
+        : "订单汇率强制固定为指定数值，固定汇率不会变化";
   }
-};
+});
 
 const handleSyntaxTypeChange = () => {
   if (syntaxType.value === "market") {
     syntaxValue.value = undefined;
-  } else if (
-    syntaxType.value === "~" &&
-    (syntaxValue.value === undefined || syntaxValue.value === null || syntaxValue.value === 0)
-  ) {
-    syntaxValue.value = 1.0;
-  } else if (syntaxType.value !== "~" && syntaxValue.value === 1) {
-    syntaxValue.value = 0;
+    return;
+  }
+  if (syntaxType.value === "~") {
+    // 比例浮动是倍率，缺省 1 表示与基准汇率一致
+    if (toFiniteNumber(syntaxValue.value) === undefined || syntaxValue.value === 0) {
+      syntaxValue.value = 1.0;
+    }
+    return;
+  }
+  if (syntaxType.value === "fixed") {
+    // 倍率 1 切换到固定浮动等价于 0 浮动
+    if (syntaxValue.value === 1) syntaxValue.value = 0;
+    return;
+  }
+  // 固定汇率必须是正数，清空沿用自其它模式的值，避免误存 0 或倍率
+  const current = toFiniteNumber(syntaxValue.value);
+  if (current === undefined || current <= 1) {
+    syntaxValue.value = undefined;
   }
 };
 
 const getCommonTableList = async () => {
+  loading.value = true;
   try {
-    loading.value = true;
     const res = await getSyntaxListAPI();
-    data.length = 0;
-    data.push(...res.data);
+    data.splice(0, data.length, ...(res?.data ?? []));
+  } catch (error) {
+    console.error("获取汇率语法列表失败:", error);
+    Message.error("获取汇率语法列表失败");
   } finally {
     loading.value = false;
   }
@@ -434,17 +459,18 @@ const handleEditSubmit = async () => {
       return;
     }
     if (syntaxType.value !== "market") {
-      if (syntaxValue.value === undefined || syntaxValue.value === null) {
+      const value = toFiniteNumber(syntaxValue.value);
+      if (value === undefined) {
         Message.error("请输入有效的数值");
         return;
       }
-      if (syntaxType.value === "~") {
-        if (syntaxValue.value <= 0) {
-          Message.error("比例浮动数值必须大于 0");
-          return;
-        }
-      } else if (syntaxType.value === "" && syntaxValue.value < 0) {
-        Message.error("固定汇率不能为负数");
+      if (syntaxType.value === "~" && value <= 0) {
+        Message.error("比例浮动数值必须大于 0");
+        return;
+      }
+      // 固定汇率为 0 会导致订单金额异常，必须为正数
+      if (syntaxType.value === "" && value <= 0) {
+        Message.error("固定汇率必须大于 0");
         return;
       }
     }
@@ -593,54 +619,86 @@ const handleSyncCancel = () => {
   resetSyncForm();
 };
 
+type AtomKey = "usdt" | "usdc" | "trx" | "bnb" | "eth" | "gram";
+
+interface AtomFieldConfig {
+  key: AtomKey;
+  label: string;
+  defaultValue: number;
+  min: number;
+  max: number;
+  step: number;
+  precision: number;
+  placeholder: string;
+}
+
+const ATOM_MAX = 100;
+
+// 颗粒度字段配置：precision 与 min 的小数位保持一致，避免出现超出最小单位的精度
+const atomFieldConfigs: AtomFieldConfig[] = [
+  { key: "usdt", label: "USDT 颗粒度", defaultValue: 0.01, min: 0.000001, max: ATOM_MAX, step: 0.000001, precision: 6, placeholder: "推荐0.01" },
+  { key: "usdc", label: "USDC 颗粒度", defaultValue: 0.01, min: 0.000001, max: ATOM_MAX, step: 0.000001, precision: 6, placeholder: "推荐0.01" },
+  { key: "trx", label: "TRX 颗粒度", defaultValue: 0.01, min: 0.000001, max: ATOM_MAX, step: 0.000001, precision: 6, placeholder: "推荐0.01" },
+  { key: "bnb", label: "BNB 颗粒度", defaultValue: 0.00001, min: 0.00000001, max: ATOM_MAX, step: 0.00001, precision: 8, placeholder: "推荐0.00001" },
+  { key: "eth", label: "ETH 颗粒度", defaultValue: 0.000001, min: 0.00000001, max: ATOM_MAX, step: 0.000001, precision: 8, placeholder: "推荐0.000001" },
+  { key: "gram", label: "GRAM 颗粒度", defaultValue: 0.01, min: 0.00000001, max: ATOM_MAX, step: 0.000001, precision: 8, placeholder: "推荐0.01" }
+];
+
+const createDefaultAtomForm = () => ({ usdt: 0.01, usdc: 0.01, trx: 0.01, bnb: 0.00001, eth: 0.000001, gram: 0.01 });
+
+const atomFieldMap = atomFieldConfigs.reduce((acc, field) => {
+  acc[field.key] = field;
+  return acc;
+}, {} as Record<AtomKey, AtomFieldConfig>);
+
+// 供模板 v-bind 使用，保证每个币种的边界、精度、步进一致
+const atomInputProps = (key: AtomKey) => {
+  const { min, max, step, precision, placeholder } = atomFieldMap[key];
+  return { min, max, step, precision, placeholder };
+};
+
 const atomModalVisible = ref<boolean>(false);
 const atomLoading = ref<boolean>(false);
 const atomFormRef = ref();
 
-const atomForm = reactive({
-  usdt: 0.01,
-  usdc: 0.01,
-  trx: 0.01,
-  eth: 0.000001,
-  bnb: 0.00001,
-  gram: 0.01
-});
+const atomForm = reactive(createDefaultAtomForm());
 
 const showAtomModal = async () => {
   try {
     const res = await getsConfAPI({
-      keys: ["atom_usdt", "atom_usdc", "atom_trx", "atom_eth", "atom_bnb", "atom_gram"]
+      keys: atomFieldConfigs.map(field => `atom_${field.key}`)
     });
-    if (res.data) {
-      atomForm.usdt = res.data.atom_usdt ? parseFloat(res.data.atom_usdt) : 0.01;
-      atomForm.usdc = res.data.atom_usdc ? parseFloat(res.data.atom_usdc) : 0.01;
-      atomForm.trx = res.data.atom_trx ? parseFloat(res.data.atom_trx) : 0.01;
-      atomForm.eth = res.data.atom_eth ? parseFloat(res.data.atom_eth) : 0.000001;
-      atomForm.bnb = res.data.atom_bnb ? parseFloat(res.data.atom_bnb) : 0.00001;
-      atomForm.gram = res.data.atom_gram ? parseFloat(res.data.atom_gram) : 0.01;
-    }
+    const conf = res?.data ?? {};
+    atomFieldConfigs.forEach(field => {
+      const value = toFiniteNumber(conf[`atom_${field.key}`]);
+      // 配置缺失或非法（0/负数/非数字）时回退到推荐值
+      atomForm[field.key] = value !== undefined && value > 0 ? value : field.defaultValue;
+    });
   } catch (error) {
     console.error("获取支付颗粒度配置失败:", error);
     Message.warning("获取当前配置失败，使用默认值");
+    Object.assign(atomForm, createDefaultAtomForm());
   }
   atomModalVisible.value = true;
 };
 
 const handleAtomSubmit = async () => {
+  const invalidField = atomFieldConfigs.find(field => {
+    const value = toFiniteNumber(atomForm[field.key]);
+    return value === undefined || value < field.min || value > field.max;
+  });
+  if (invalidField) {
+    Message.error(`${invalidField.label.replace(" 颗粒度", "")} 需在 ${invalidField.min} - ${invalidField.max} 之间`);
+    return;
+  }
   try {
-    if (!atomForm.usdt || !atomForm.usdc || !atomForm.trx || !atomForm.eth || !atomForm.bnb || !atomForm.gram) {
-      Message.error("请填写所有颗粒度配置");
-      return;
-    }
     atomLoading.value = true;
-    await setsConfAPI([
-      { key: "atom_usdt", value: atomForm.usdt.toString() },
-      { key: "atom_usdc", value: atomForm.usdc.toString() },
-      { key: "atom_trx", value: atomForm.trx.toString() },
-      { key: "atom_eth", value: atomForm.eth.toString() },
-      { key: "atom_bnb", value: atomForm.bnb.toString() },
-      { key: "atom_gram", value: atomForm.gram.toString() }
-    ]);
+    await setsConfAPI(
+      atomFieldConfigs.map(field => ({
+        key: `atom_${field.key}`,
+        value: atomForm[field.key].toString()
+      }))
+    );
     Message.success("支付颗粒度设置成功");
     atomModalVisible.value = false;
   } catch (error) {
@@ -654,12 +712,7 @@ const handleAtomSubmit = async () => {
 const handleAtomCancel = () => {
   atomModalVisible.value = false;
   atomFormRef.value?.resetFields();
-  atomForm.usdt = 0.01;
-  atomForm.usdc = 0.01;
-  atomForm.trx = 0.01;
-  atomForm.eth = 0.000001;
-  atomForm.bnb = 0.00001;
-  atomForm.gram = 0.01;
+  Object.assign(atomForm, createDefaultAtomForm());
 };
 
 getCommonTableList();
