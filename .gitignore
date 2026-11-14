@@ -3,3 +3,5 @@ dist/
 *.exe
 *.tar.gz
 .env
+.vscode/
+新建 文本文档.txt
