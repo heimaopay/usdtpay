@@ -28,7 +28,7 @@ func notifyRetry(context.Context) {
 	for _, order := range tradeOrders {
 		next := utils.CalcNextNotifyTime(*order.ConfirmedAt, order.NotifyNum)
 		if time.Now().Unix() >= next.Unix() {
-			go notify.Handle(order)
+			safeGo(func() { notify.Handle(order) })
 		}
 	}
 }
@@ -41,6 +41,6 @@ func notifyRoll(context.Context) {
 
 // notifyOrderSuccess 统一触发订单成功后的回调与订单通知。
 func notifyOrderSuccess(order model.Order) {
-	go notify.Handle(order)
-	go notifier.Success(order)
+	safeGo(func() { notify.Handle(order) })
+	safeGo(func() { notifier.Success(order) })
 }

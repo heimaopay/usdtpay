@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -169,6 +170,13 @@ func Bepusdt(o model.Order) {
 	var authToken = model.AuthToken()
 	var client = &http.Client{Timeout: time.Second * 5}
 	go func() {
+		// 兜底 panic：回调协程不允许拖垮进程（本包被 task 依赖，不能引用 task.safeGo，内联实现）
+		defer func() {
+			if r := recover(); r != nil {
+				log.Warn("notify BEpusdt panic recovered:", r, "\n", string(debug.Stack()))
+			}
+		}()
+
 		if err := deliverBepusdtStatusUpdate(model.Db, client, authToken, o); err != nil {
 			log.Warn("notify BEpusdt Error:", err.Error())
 		}

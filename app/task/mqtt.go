@@ -57,11 +57,11 @@ func mqttPublish(t transfer) {
 		TradeType:   t.TradeType,
 		BlockNum:    t.BlockNum,
 	}
-	go func() {
+	safeGo(func() {
 		payload, _ := json.Marshal(data)
 
 		appMqtt.Publish(topic, qos, false, payload)
-	}()
+	})
 }
 
 func mqttSubscribed(n string) bool {

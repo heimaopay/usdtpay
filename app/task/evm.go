@@ -434,10 +434,10 @@ func (e *evm) tradeConfirmHandle(ctx context.Context) {
 
 	for _, order := range orders {
 		wg.Add(1)
-		go func() {
+		safeGo(func() {
 			defer wg.Done()
 			handle(order)
-		}()
+		})
 	}
 
 	wg.Wait()

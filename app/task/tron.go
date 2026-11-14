@@ -432,7 +432,15 @@ func (t *tron) tradeConfirmHandle(ctx context.Context) {
 				return
 			}
 
-			if trans.GetRet()[0].ContractRet == core.Transaction_Result_SUCCESS {
+			// 畸形交易可能没有 ret 记录，直接取下标会 panic
+			rets := trans.GetRet()
+			if len(rets) == 0 {
+				log.Task.Warn("TRX 交易缺少合约执行结果，跳过确认：", o.TradeId, o.RefHash)
+
+				return
+			}
+
+			if rets[0].ContractRet == core.Transaction_Result_SUCCESS {
 				markFinalConfirmed(o)
 			}
 
@@ -453,11 +461,11 @@ func (t *tron) tradeConfirmHandle(ctx context.Context) {
 
 	for _, order := range orders {
 		wg.Add(1)
-		go func() {
+		safeGo(func() {
 			defer wg.Done()
 
 			handle(order)
-		}()
+		})
 	}
 
 	wg.Wait()

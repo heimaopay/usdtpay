@@ -405,12 +405,12 @@ func (t *ton) tradeConfirmHandle(context.Context) {
 
 	for _, order := range orders {
 		wg.Add(1)
-		go func() {
+		safeGo(func() {
 			defer wg.Done()
 
 			// 一旦某笔交易所在的 shard block 被 MasterChain block 引用（commit），则该交易获得最终性（finality）。
 			markFinalConfirmed(order)
-		}()
+		})
 	}
 
 	wg.Wait()
