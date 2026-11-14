@@ -66,6 +66,7 @@ func Handler() *gin.Engine {
 		payInit(engine)
 		adminInit(engine)
 		authInit(engine)
+		merchantInit(engine)
 	}
 
 	return engine
