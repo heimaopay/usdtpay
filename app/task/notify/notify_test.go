@@ -33,6 +33,13 @@ func newNotifyTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("auto migrate order: %v", err)
 	}
 
+	// Windows 下必须先关库，否则 TempDir 清理时文件被占用导致测试失败
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
 	return db
 }
 

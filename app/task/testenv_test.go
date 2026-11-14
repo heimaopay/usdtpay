@@ -25,9 +25,12 @@ func initTaskTestEnv(t *testing.T, kv map[model.ConfKey]string) {
 	if err := model.Init(filepath.Join(t.TempDir(), "task-test.db"), ""); err != nil {
 		t.Fatalf("init db: %v", err)
 	}
+	// 捕获本次创建的实例：同一测试内多次 init 时全局 model.Db 会被覆盖，
+	// 若清理时读全局，早期实例不会被关闭，Windows 下 TempDir 因文件占用无法删除
+	cur := model.Db
 	t.Cleanup(func() {
-		if db, err := model.Db.DB(); err == nil {
-			_ = db.Close()
+		if sqlDB, err := cur.DB(); err == nil {
+			_ = sqlDB.Close()
 		}
 	})
 

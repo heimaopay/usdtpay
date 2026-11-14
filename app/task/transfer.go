@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -109,7 +110,11 @@ func orderTransferHandle(ctx context.Context) {
 
 					// 订单匹配 进入确认流程
 					if err := o.MarkConfirming(t.BlockNum, t.FromAddress, t.TxHash, t.Timestamp, t.Amount); err != nil {
-						log.Task.Warn("mark order confirming failed:", err)
+						if !errors.Is(err, model.ErrOrderStatusConflict) {
+							log.Task.Warn("mark order confirming failed:", err)
+						}
+
+						// 订单刚被其他流程绑定或推进，继续尝试同批其他订单
 						continue
 					}
 
@@ -119,7 +124,9 @@ func orderTransferHandle(ctx context.Context) {
 					break
 				}
 
-				if !matched {
+				if !matched && !model.IsRefHashBound(t.TxHash) {
+					// 未匹配且从未绑定过订单的交易才进入非订单转账通知；
+					// 已绑定交易的（回溯重扫重放）直接丢弃，避免重复通知
 					other = append(other, t)
 				}
 			}
@@ -254,12 +261,27 @@ func tronResourceHandle(ctx context.Context) {
 }
 
 func markFinalConfirmed(o model.Order) {
-	o.SetSuccess()
+	if err := o.SetSuccess(); err != nil {
+		if errors.Is(err, model.ErrOrderStatusConflict) {
+			// 订单已被其他流程推进（重复扫块等），不再重复回调商户
+			log.Task.Warn(fmt.Sprintf("订单 %s 已被其他流程处理，跳过成功回调", o.TradeId))
+
+			return
+		}
+
+		log.Task.Error("订单标记成功失败:", err)
+
+		return
+	}
+
 	notifyOrderSuccess(o)
 }
 
+// receivableOrderStatuses 可接收转账匹配的订单状态：等待支付与已过期
+// （已过期订单仍可被有效期内的迟到付款补记账）。Confirming 订单已绑定交易，
+// 不再参与匹配，防止换绑覆盖 RefHash/Money 与重复回调商户。
 func receivableOrderStatuses() []int {
-	return []int{model.OrderStatusWaiting, model.OrderStatusExpired, model.OrderStatusConfirming}
+	return []int{model.OrderStatusWaiting, model.OrderStatusExpired}
 }
 
 func getReceivableOrders() map[string][]model.Order {
@@ -379,7 +401,15 @@ func expireWaitingOrders() {
 			continue
 		}
 
-		t.SetExpired()
+		if err := t.SetExpired(); err != nil {
+			if !errors.Is(err, model.ErrOrderStatusConflict) {
+				log.Task.Warn("订单过期标记失败:", err)
+			}
+
+			// 订单刚被其他流程推进（如刚绑定交易），跳过过期回调
+			continue
+		}
+
 		notify.Bepusdt(t)
 	}
 }
@@ -397,7 +427,15 @@ func getConfirmingOrders(tradeType []model.TradeType) []model.Order {
 	for _, order := range orders {
 		if time.Now().Unix() >= order.ExpiredAt.Unix() {
 			if order.ConfirmedAt == nil || order.ConfirmedAt.IsZero() || !order.ConfirmedAt.Before(order.ExpiredAt) {
-				order.SetFailed()
+				if err := order.SetFailed(); err != nil {
+					if !errors.Is(err, model.ErrOrderStatusConflict) {
+						log.Task.Warn("订单失败标记失败:", err)
+					}
+
+					// 订单刚被其他流程推进，跳过失败回调
+					continue
+				}
+
 				notify.Bepusdt(order)
 
 				continue

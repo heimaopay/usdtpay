@@ -12,9 +12,9 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/spf13/cast"
 	"github.com/v03413/bepusdt/app/conf"
-	"github.com/v03413/bepusdt/app/core"
 	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/utils"
+	"gorm.io/gorm"
 )
 
 const (
@@ -109,11 +109,24 @@ type MethodItem struct {
 	IsPopular       bool   `json:"is_popular"`
 }
 
+// ErrOrderStatusConflict 订单状态已被其他流程推进，本次状态变更未生效，调用方应跳过后续动作
+var ErrOrderStatusConflict = errors.New("订单状态已变更，本次操作跳过")
+
+// SetCanceled 取消订单：仅允许 等待支付 -> 订单取消
 func (o *Order) SetCanceled() error {
-	core.New()
+	res := Db.Model(&Order{}).
+		Where("id = ? AND status = ?", o.ID, OrderStatusWaiting).
+		Update("status", OrderStatusCanceled)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.Status = OrderStatusCanceled
 
-	return Db.Save(o).Error
+	return nil
 }
 
 // CanReselectPayment 判断订单是否支持重选交易类型
@@ -137,25 +150,85 @@ func (o *Order) MatchFingerprint(fingerprint string) bool {
 	return !o.FingerprintBound() || o.ClientFingerprint == fingerprint
 }
 
-func (o *Order) SetExpired() {
+// SetExpired 订单过期：仅允许 等待支付 -> 已过期
+func (o *Order) SetExpired() error {
+	res := Db.Model(&Order{}).
+		Where("id = ? AND status = ?", o.ID, OrderStatusWaiting).
+		Update("status", OrderStatusExpired)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.Status = OrderStatusExpired
 
-	Db.Save(o)
+	return nil
 }
 
-func (o *Order) SetSuccess() {
+// SetSuccess 交易确认成功：仅允许 等待确认 -> 确认成功
+func (o *Order) SetSuccess() error {
+	res := Db.Model(&Order{}).
+		Where("id = ? AND status = ?", o.ID, OrderStatusConfirming).
+		Update("status", OrderStatusSuccess)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.Status = OrderStatusSuccess
 
-	Db.Save(o)
+	return nil
 }
 
-func (o *Order) SetFailed() {
+// SetFailed 交易确认失败：仅允许 等待确认 -> 确认失败
+func (o *Order) SetFailed() error {
+	res := Db.Model(&Order{}).
+		Where("id = ? AND status = ?", o.ID, OrderStatusConfirming).
+		Update("status", OrderStatusFailed)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.Status = OrderStatusFailed
 
-	Db.Save(o)
+	return nil
 }
 
+// MarkConfirming 绑定链上交易并进入确认流程。
+// 仅允许未绑定过交易的订单（状态为 等待支付/已过期 且 ref_hash 为空），绑定只能发生一次；
+// 数据库条件更新保证：任何已绑定交易的订单，其 RefHash/Money 都不会被新转账覆盖。
 func (o *Order) MarkConfirming(blockNum int, from, hash string, at time.Time, amount decimal.Decimal) error {
+	updates := map[string]any{
+		"from_address":  from,
+		"confirmed_at":  at,
+		"ref_hash":      hash,
+		"ref_block_num": blockNum,
+		"status":        OrderStatusConfirming,
+	}
+	if o.AddressLocked {
+		// 独占地址订单以实际到账金额为准，仅在首次绑定时计算
+		rate, _ := decimal.NewFromString(o.Rate)
+		updates["amount"] = amount.String()
+		updates["money"] = rate.Mul(amount).String()
+	}
+
+	res := Db.Model(&Order{}).
+		Where("id = ? AND status IN ? AND ref_hash = ''", o.ID, []int{OrderStatusWaiting, OrderStatusExpired}).
+		Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.FromAddress = from
 	o.ConfirmedAt = &at
 	o.RefHash = hash
@@ -167,14 +240,28 @@ func (o *Order) MarkConfirming(blockNum int, from, hash string, at time.Time, am
 		o.Money = rate.Mul(amount).String()
 	}
 
-	return Db.Save(o).Error
+	return nil
 }
 
+// SetNotifyState 记录一次回调结果：列级更新，避免整行覆盖并发推进的其他字段
 func (o *Order) SetNotifyState(state int) error {
+	res := Db.Model(&Order{}).
+		Where("id = ?", o.ID).
+		Updates(map[string]any{
+			"notify_num":   gorm.Expr("notify_num + 1"),
+			"notify_state": state,
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrOrderStatusConflict
+	}
+
 	o.NotifyNum += 1
 	o.NotifyState = state
 
-	return Db.Save(o).Error
+	return nil
 }
 
 func (o *Order) GetStatusLabel() string {
@@ -360,6 +447,14 @@ func GetOrderByStatus(Status int) []Order {
 	Db.Where("status = ?", Status).Find(&orders)
 
 	return orders
+}
+
+// IsRefHashBound 交易哈希是否已绑定过订单，用于回溯重扫等场景的幂等去重
+func IsRefHashBound(refHash string) bool {
+	var count int64
+	Db.Model(&Order{}).Where("ref_hash = ?", refHash).Count(&count)
+
+	return count > 0
 }
 
 func GetNotifyFailedTradeOrders() ([]Order, error) {

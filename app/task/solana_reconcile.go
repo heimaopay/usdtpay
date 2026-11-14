@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -100,6 +101,10 @@ func (s *solana) reconcileOrder(ctx context.Context, o model.Order) error {
 					continue
 				}
 				if err := o.MarkConfirming(t.BlockNum, t.FromAddress, t.TxHash, t.Timestamp, t.Amount); err != nil {
+					if errors.Is(err, model.ErrOrderStatusConflict) {
+						// 订单刚被其他流程绑定，继续查找其余交易
+						continue
+					}
 
 					return err
 				}
