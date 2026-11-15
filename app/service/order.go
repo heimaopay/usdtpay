@@ -1,4 +1,4 @@
-package service
+﻿package service
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"github.com/v03413/bepusdt/app/model"
@@ -129,8 +130,22 @@ type UnifiedOrderResp struct {
 	PayData     string `json:"payData"`
 }
 
-func UnifiedOrder(params map[string]any, req UnifiedOrderReq) (UnifiedOrderResp, error) {
+func UnifiedOrder(params map[string]any, req UnifiedOrderReq, host string) (UnifiedOrderResp, error) {
 	var out UnifiedOrderResp
+
+	if strings.TrimSpace(req.MchOrderNo) == "" {
+		return out, errors.New("商户订单号不能为空")
+	}
+	if req.Amount <= 0 {
+		return out, errors.New("金额必须大于 0")
+	}
+	// reqTime 时效校验（未传则跳过），防止签名请求被重放
+	if req.ReqTime > 0 {
+		diff := time.Now().Unix() - req.ReqTime
+		if diff < -300 || diff > 300 {
+			return out, errors.New("请求已过期或时间偏差过大")
+		}
+	}
 
 	merchant, err := model.GetEnabledMerchantByMchNo(req.MchNo)
 	if err != nil {
@@ -149,17 +164,19 @@ func UnifiedOrder(params map[string]any, req UnifiedOrderReq) (UnifiedOrderResp,
 		return out, err
 	}
 
-	// 【核心修复】调用系统真实的入库方法
+	// 调用系统真实的入库方法，纯U直连固定 USDT-TRC20
 	order, err := model.StartBuildOrder(model.OrderParams{
 		MerchantId:  merchant.ID,
 		OrderId:     req.MchOrderNo,
 		Money:       decimal.NewFromInt(req.Amount).Div(decimal.NewFromInt(100)),
 		Fiat:        model.CNY,
+		TradeType:   model.UsdtTrc20,             // 缺失会导致"不支持的交易类型"
 		NotifyUrl:   notifyUrl,
 		RedirectUrl: req.ReturnUrl,
-		ApiType:     "epusdt",
-		Name:        "充值",
+		ApiType:     model.OrderApiTypeHeimaopay, // 走 heimaopay 专用回调，报文与手册一致
+		Name:        strings.TrimSpace(req.ProductId),
 		Timeout:     900,
+		ClientIp:    req.ClientIp,
 	})
 	if err != nil {
 		return out, fmt.Errorf("创建订单失败: %v", err)
@@ -169,7 +186,7 @@ func UnifiedOrder(params map[string]any, req UnifiedOrderReq) (UnifiedOrderResp,
 	out.MchOrderNo = req.MchOrderNo
 	out.OrderState = 1
 	out.PayDataType = "payUrl"
-	out.PayData = fmt.Sprintf("/pay/checkout/%s", order.TradeId)
+	out.PayData = model.CheckoutUrl(host, order.TradeId) // 完整收银台 URL，与手册承诺一致
 
 	return out, nil
 }
@@ -182,5 +199,45 @@ type QueryOrderReq struct {
 }
 
 func QueryUpstreamOrder(params map[string]any, req QueryOrderReq) (json.RawMessage, error) {
-	return nil, errors.New("纯 U 模式无需外部查单")
+	merchant, err := model.GetEnabledMerchantByMchNo(req.MchNo)
+	if err != nil {
+		return nil, err
+	}
+
+	if !VerifyJeepaySign(params, req.Sign, merchant.ApiKey) {
+		return nil, errors.New("签名错误")
+	}
+
+	var order model.Order
+	if payOrderId := strings.TrimSpace(req.PayOrderId); payOrderId != "" {
+		if err := model.Db.Where("trade_id = ?", payOrderId).Limit(1).Find(&order).Error; err != nil {
+			return nil, errors.New("订单不存在")
+		}
+	} else if mchOrderNo := strings.TrimSpace(req.MchOrderNo); mchOrderNo != "" {
+		if err := model.Db.Where("order_id = ? AND merchant_id = ?", mchOrderNo, merchant.ID).
+			Order("id desc").Limit(1).Find(&order).Error; err != nil {
+			return nil, errors.New("订单不存在")
+		}
+	} else {
+		return nil, errors.New("payOrderId 与 mchOrderNo 至少填一个")
+	}
+
+	// 订单归属隔离：不允许查询其他商户的订单
+	if order.ID == 0 || order.MerchantId != merchant.ID {
+		return nil, errors.New("订单不存在")
+	}
+
+	orderState := 3 // 3: 失败/关闭/过期
+	switch order.Status {
+	case model.OrderStatusWaiting, model.OrderStatusConfirming:
+		orderState = 1
+	case model.OrderStatusSuccess:
+		orderState = 2
+	}
+
+	return json.Marshal(map[string]any{
+		"payOrderId": order.TradeId,
+		"mchOrderNo": order.OrderId,
+		"orderState": orderState,
+	})
 }

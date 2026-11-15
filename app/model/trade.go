@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cast"
 	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/utils"
+	"gorm.io/gorm"
 )
 
 type OrderParams struct {
@@ -71,7 +72,7 @@ func StartBuildOrder(p OrderParams) (Order, error) {
 		return order, fmt.Errorf("交易金额必须在 %s - %s 之间", minAmount.String(), maxAmount.String())
 	}
 
-	Db.Where("order_id = ?", p.OrderId).Order("id desc").Limit(1).Find(&order)
+	merchantOrderQuery(p.OrderId, p.MerchantId).Order("id desc").Limit(1).Find(&order)
 	if order.Status == OrderStatusSuccess || order.Status == OrderStatusConfirming {
 		return order, nil
 	}
@@ -79,7 +80,7 @@ func StartBuildOrder(p OrderParams) (Order, error) {
 	buildMutex.Lock()
 	defer buildMutex.Unlock()
 
-	Db.Where("order_id = ?", p.OrderId).Order("id desc").Limit(1).Find(&order)
+	merchantOrderQuery(p.OrderId, p.MerchantId).Order("id desc").Limit(1).Find(&order)
 	if order.Status == OrderStatusSuccess || order.Status == OrderStatusConfirming {
 		return order, nil
 	}
@@ -93,6 +94,17 @@ func StartBuildOrder(p OrderParams) (Order, error) {
 	}
 
 	return BuildOrder(p, data)
+}
+
+// merchantOrderQuery 订单号查重按商户隔离：不同商户允许复用同一 order_id，避免跨商户串单。
+// merchantId 为 0 时保持原行为（不按商户过滤）。
+func merchantOrderQuery(orderId string, merchantId int64) *gorm.DB {
+	q := Db.Where("order_id = ?", orderId)
+	if merchantId > 0 {
+		q = q.Where("merchant_id = ?", merchantId)
+	}
+
+	return q
 }
 
 func BuildOrder(p OrderParams, trade Trade) (Order, error) {
@@ -216,6 +228,17 @@ func RebuildOrder(t Order, p OrderParams) (Order, error) {
 		query = query.Where("(client_fingerprint = '' OR client_fingerprint = ?)", p.ClientFingerprint)
 	}
 
+	// 复用旧订单时同步最新的回调/跳转地址与 API 类型，避免回调仍发往旧地址
+	if p.NotifyUrl != "" {
+		t.NotifyUrl = p.NotifyUrl
+	}
+	if p.RedirectUrl != "" {
+		t.ReturnUrl = p.RedirectUrl
+	}
+	if p.ApiType != "" {
+		t.ApiType = p.ApiType
+	}
+
 	res := query.Updates(map[string]any{
 		"fiat":               t.Fiat,
 		"address":            t.Address,
@@ -230,6 +253,9 @@ func RebuildOrder(t Order, p OrderParams) (Order, error) {
 		"merchant_id":        p.MerchantId,
 		"ext_param":          p.ExtParam,
 		"client_ip":          p.ClientIp,
+		"notify_url":         t.NotifyUrl,
+		"return_url":         t.ReturnUrl,
+		"api_type":           t.ApiType,
 	})
 	if res.Error != nil {
 		return t, res.Error
@@ -251,7 +277,7 @@ func BuildPendingOrder(p OrderParams) (Order, error) {
 		return order, fmt.Errorf("交易金额必须在 %s - %s 之间", minAmount.String(), maxAmount.String())
 	}
 
-	Db.Where("order_id = ?", p.OrderId).Order("id desc").Limit(1).Find(&order)
+	merchantOrderQuery(p.OrderId, p.MerchantId).Order("id desc").Limit(1).Find(&order)
 	if order.Status == OrderStatusSuccess || order.Status == OrderStatusConfirming || order.Status == OrderStatusWaiting {
 		return order, nil
 	}

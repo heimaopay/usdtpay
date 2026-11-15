@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,11 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/spf13/cast"
 	"github.com/v03413/bepusdt/app"
 	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/notifier"
+	"github.com/v03413/bepusdt/app/service"
 	"github.com/v03413/bepusdt/app/utils"
 
 	"github.com/v03413/go-cache"
@@ -43,7 +46,9 @@ func Handle(order model.Order) error {
 	defer cancel()
 
 	var err error
-	if order.ApiType == model.OrderApiTypeEpay {
+	if order.ApiType == model.OrderApiTypeHeimaopay {
+		err = heimaopay(ctx, order)
+	} else if order.ApiType == model.OrderApiTypeEpay {
 		err = epay(ctx, order)
 	} else {
 		err = epusdt(ctx, order)
@@ -101,6 +106,69 @@ func epay(ctx context.Context, order model.Order) error {
 	}
 
 	return nil
+}
+
+// heimaopay 按《商户后台及对接操作手册》回调商户：
+// POST JSON {mchNo, payOrderId, mchOrderNo, amount, orderState, sign}，商户响应 SUCCESS（区分大小写）视为送达成功。
+func heimaopay(ctx context.Context, order model.Order) error {
+	merchant, err := model.GetMerchantByID(order.MerchantId)
+	if err != nil {
+		markNotifyFail(order, "回调商户信息获取失败："+err.Error())
+		return err
+	}
+
+	money, err := decimal.NewFromString(order.Money)
+	if err != nil {
+		markNotifyFail(order, "订单金额解析失败："+err.Error())
+		return err
+	}
+
+	body := map[string]any{
+		"mchNo":      merchant.MchNo,
+		"payOrderId": order.TradeId,
+		"mchOrderNo": order.OrderId,
+		"amount":     money.Mul(decimal.NewFromInt(100)).IntPart(), // 单位：分，与下单时的 amount 一致
+		"orderState": order.Status,
+	}
+	body["sign"] = service.JeepaySign(body, merchant.ApiKey)
+
+	jsonBody, err := json.Marshal(body)
+	if err != nil {
+		markNotifyFail(order, err.Error())
+		return err
+	}
+
+	var client = http.Client{Timeout: time.Second * 5}
+	postReq, err := http.NewRequestWithContext(ctx, "POST", order.NotifyUrl, bytes.NewReader(jsonBody))
+	if err != nil {
+		markNotifyFail(order, err.Error())
+		return err
+	}
+	postReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(postReq)
+	if err != nil {
+		markNotifyFail(order, err.Error())
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != 200 {
+		markNotifyFail(order, fmt.Sprintf("商户系统返回状态码错误：%d（必须是200）", resp.StatusCode))
+		return fmt.Errorf("商户系统返回状态码错误：%d（必须是200）", resp.StatusCode)
+	}
+
+	all, err := io.ReadAll(resp.Body)
+	if err != nil {
+		markNotifyFail(order, err.Error())
+		return err
+	}
+	if strings.TrimSpace(string(all)) != "SUCCESS" {
+		markNotifyFail(order, "商户系统必须响应 SUCCESS，实际响应："+string(all))
+		return fmt.Errorf("商户系统必须响应 SUCCESS，实际响应：%s", string(all))
+	}
+
+	return order.SetNotifyState(model.OrderNotifyStateSucc)
 }
 
 func epusdt(ctx context.Context, order model.Order) error {

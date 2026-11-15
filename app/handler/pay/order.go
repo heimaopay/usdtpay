@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/v03413/bepusdt/app/service"
+	"github.com/v03413/bepusdt/app/utils"
 )
 
 type Order struct{}
@@ -42,7 +43,7 @@ func (Order) UnifiedOrder(ctx *gin.Context) {
 		return
 	}
 
-	data, err := service.UnifiedOrder(params, req)
+	data, err := service.UnifiedOrder(params, req, utils.GetRequestHost(ctx.Request))
 	if err != nil {
 		fail(ctx, err)
 
