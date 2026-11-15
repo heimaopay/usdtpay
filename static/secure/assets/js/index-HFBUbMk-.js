@@ -1,0 +1,1 @@
+import{N as a}from"./index-7CpZzd7D.js";const t=t=>a({url:"/api/rate/list",method:"post",data:t}),s=()=>a({url:"/api/rate/syntax",method:"post"}),o=t=>a({url:"/api/rate/set_syntax",method:"post",data:t}),e=t=>a({url:"/api/rate/sync",method:"post",data:t});export{s as a,t as g,e as o,o as s};

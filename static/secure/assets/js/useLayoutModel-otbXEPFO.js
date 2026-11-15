@@ -1,0 +1,1 @@
+import{u as i}from"./useDevicesSize-M5lNtVoE.js";import{G as e}from"./index-7CpZzd7D.js";const o=()=>{const{isMobile:o}=i();return{formLayout:e(()=>o.value?"vertical":"horizontal"),tableFixed:e(()=>o.value?"":"right"),descriptionsLayout:e(()=>o.value?"inline-vertical":"right"),descriptionsColumn:(i=1,e=2)=>o.value?i:e,dialogWidth:(i="40%",e="95%")=>o.value?e:i}};export{o as u};
