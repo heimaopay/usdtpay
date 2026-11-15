@@ -48,8 +48,14 @@ router.beforeEach(async (to: any, _: any, next: any) => {
 
   // 1、无token处理
   if (!token.value) {
-    // 如果是去登录页，直接放行；否则重定向到登录页
-    return to.path === "/login" ? next() : next("/login");
+    // 登录页直接放行，避免重定向到自身造成死循环
+    if (to.path === "/login") return next();
+    // 根目录或未匹配路径强制跳转登录页
+    if (to.path === "/" || to.matched.length === 0) {
+      return next("/login");
+    }
+    // 其他页面无token时同样跳转登录页
+    return next("/login");
   }
 
   // 2、有token但去登录页 -> 重定向到首页
