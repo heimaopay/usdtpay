@@ -1,7 +1,7 @@
 FROM node:25.2.1 AS web_builder
 
 # 安装 pnpm
-RUN npm install -g pnpm@10
+RUN npm install -g pnpm@8
 
 WORKDIR /web
 COPY web/package.json web/pnpm-lock.yaml ./
