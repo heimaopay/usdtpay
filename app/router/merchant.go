@@ -154,4 +154,13 @@ func merchantInit(e *gin.Engine) {
 		rtr.Get("/logout", model.SessionScopeMerchant, authHdr.Logout)
 		rtr.Get("/info", model.SessionScopeMerchant, authHdr.Info)
 	}
+
+	// 商户端经营数据：订单列表与工作台统计。
+	// 处理器内部按会话身份的 MerchantId 强制过滤，不接受任何前端传入的商户参数。
+	var orderRtr = NewScopedRouter(e, "/api/merchant/order", model.SessionScopeMerchant)
+	var orderHdr = new(merchant.Order)
+	{
+		orderRtr.Get("/list", model.SessionScopeMerchant, orderHdr.List)
+		orderRtr.Get("/stats", model.SessionScopeMerchant, orderHdr.Stats)
+	}
 }

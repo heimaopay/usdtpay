@@ -1,6 +1,7 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yuin/goldmark"
 	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/static"
@@ -65,18 +67,88 @@ func staticInit(e *gin.Engine) {
 	e.StaticFS("/secure/assets", http.FS(subFS(static.Secure, "secure/assets")))
 
 	// 对接手册：随二进制内嵌分发。项目仓库为私有，直接给商户 GitHub 链接会 404，
-	// 因此由服务端自己输出（纯文本，浏览器可直接阅读）。
+	// 因此由服务端把 Markdown 渲染成带样式的 HTML 直接输出。
+	manualHTML, manualErr := renderManual()
+	if manualErr != nil {
+		log.Error("对接手册渲染失败：", manualErr.Error())
+	}
 	e.GET("/manual", func(ctx *gin.Context) {
-		data, err := fs.ReadFile(static.Docs, "docs/manual.md")
-		if err != nil {
-			ctx.String(http.StatusNotFound, "对接手册暂不可用")
+		if manualErr != nil {
+			ctx.String(http.StatusInternalServerError, "对接手册暂不可用")
 
 			return
 		}
 
-		ctx.Data(http.StatusOK, "text/plain; charset=utf-8", data)
+		ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(manualHTML))
 	})
 }
+
+// renderManual 读取内嵌的对接手册 Markdown 并渲染为完整 HTML 页面。
+// 只在启动时渲染一次，请求时直接返回内存中的页面。
+func renderManual() (string, error) {
+	md, err := fs.ReadFile(static.Docs, "docs/manual.md")
+	if err != nil {
+
+		return "", err
+	}
+
+	var body bytes.Buffer
+	if err := goldmark.Convert(md, &body); err != nil {
+
+		return "", err
+	}
+
+	return manualTemplate + body.String() + manualTemplateTail, nil
+}
+
+const manualTemplate = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>heimaopay 商户后台及对接操作手册</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0 16px 64px; background: #f5f7fb; color: #1f2430;
+         font: 15px/1.75 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  header { padding: 28px 0 8px; }
+  header .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: #165dff; }
+  header .brand i { width: 10px; height: 10px; border-radius: 3px; background: #165dff; display: inline-block; }
+  .card { background: #fff; border-radius: 14px; padding: 8px 32px 32px;
+          box-shadow: 0 6px 24px rgba(23, 43, 99, .07); margin-top: 12px; }
+  h1 { font-size: 26px; margin: 24px 0 8px; }
+  h2 { font-size: 20px; margin: 32px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #eef1f6; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 10px 0; }
+  a { color: #165dff; }
+  code { background: #f2f4f8; padding: 2px 6px; border-radius: 5px; font-size: 13px;
+         font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 16px 18px; border-radius: 10px; overflow-x: auto; }
+  pre code { background: none; color: inherit; padding: 0; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+  th, td { border: 1px solid #e6eaf2; padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: #f7f9fd; font-weight: 600; }
+  tr:nth-child(even) td { background: #fcfdff; }
+  blockquote { margin: 16px 0; padding: 10px 16px; border-left: 4px solid #165dff;
+               background: #f2f7ff; border-radius: 0 8px 8px 0; color: #33415c; }
+  ul, ol { padding-left: 22px; }
+  hr { border: none; border-top: 1px solid #eef1f6; margin: 28px 0; }
+  footer { margin-top: 20px; text-align: center; color: #8a93a6; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span class="brand"><i></i> heimaopay 支付网关</span></header>
+  <div class="card">`
+
+const manualTemplateTail = `
+  </div>
+  <footer>heimaopay 纯 U 直连支付网关 · 商户对接文档</footer>
+</div>
+</body>
+</html>`
 
 func checkoutSource() (fs.FS, string, string) {
 	const externalStaticDir = "static"

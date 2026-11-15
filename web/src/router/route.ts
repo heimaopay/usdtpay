@@ -66,6 +66,15 @@ export const staticRoutes = [
     }
   },
   {
+    path: "/merchant/api",
+    name: "merchant-api",
+    component: () => import("@/views/merchant/api.vue"),
+    meta: {
+      title: "merchant-api",
+      requiresAuth: true
+    }
+  },
+  {
     path: "/layout",
     name: "layout",
     redirect: HOME_PATH,

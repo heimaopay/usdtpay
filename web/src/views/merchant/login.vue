@@ -49,6 +49,7 @@
 import { reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
+import { MERCHANT_TOKEN_KEY } from "@/api/merchant";
 
 const router = useRouter();
 
@@ -90,7 +91,7 @@ async function handleLogin() {
       return;
     }
 
-    localStorage.setItem("token", token);
+    localStorage.setItem(MERCHANT_TOKEN_KEY, token);
     router.push("/merchant/home");
   } catch (err: any) {
     errorMsg.value =

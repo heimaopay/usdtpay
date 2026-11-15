@@ -7,6 +7,7 @@ import { storeToRefs } from "pinia";
 import { useUserInfoStore } from "@/store/modules/user-info";
 import { useRouteConfigStore } from "@/store/modules/route-config";
 import { useRoutingMethod } from "@/hooks/useRoutingMethod";
+import { MERCHANT_TOKEN_KEY } from "@/api/merchant";
 
 /**
  * 创建vue的路由示例
@@ -46,8 +47,14 @@ router.beforeEach(async (to: any, _: any, next: any) => {
     return next(false);
   }
 
-  // 商户登录页始终公开，无论是否持有 token 都直接放行
-  if (to.path === "/merchant/login") return next();
+  // 商户端页面（/merchant/xxx）使用独立的商户令牌，不参与超管路由树初始化，
+  // 否则未登录超管的商户会被强行跳去超管登录页。
+  if (to.path.startsWith("/merchant/")) {
+    if (to.path === "/merchant/login") return next();
+    if (!localStorage.getItem(MERCHANT_TOKEN_KEY)) return next("/merchant/login");
+
+    return next();
+  }
 
   const store = useUserInfoStore(pinia);
   const routeStore = useRouteConfigStore(pinia);
