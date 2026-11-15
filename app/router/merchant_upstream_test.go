@@ -75,7 +75,8 @@ func TestMerchantUpstreamCRUD(t *testing.T) {
 	}
 	upID := int(upRows[0].(map[string]any)["id"].(float64))
 
-	post("/api/merchant/add", `{"mch_no":"it-mch","name":"集成测试商户","api_key":"mch-secret","notify_url":"https://example.com/notify","status":1,"upstream_id":`+strconv.Itoa(upID)+`}`)
+	// ApiKey 强度策略：≥32 位字母数字（弱密钥会被 400 拒绝）
+	post("/api/merchant/add", `{"mch_no":"it-mch","name":"集成测试商户","api_key":"6f1c2a4b8e9d0f3a5c7b1d2e4f6a8b0c2d4e6f8a1b3c5d7e9f0a2b4c6d8e0f2","notify_url":"https://example.com/notify","status":1,"upstream_id":`+strconv.Itoa(upID)+`}`)
 	merchants := post("/api/merchant/list", `{"page":1,"size":10,"sort":"desc"}`)
 	mRows, _ := merchants["data"].([]any)
 	if len(mRows) != 1 {

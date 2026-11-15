@@ -150,7 +150,7 @@ func merchantInit(e *gin.Engine) {
 	var rtr = NewScopedRouter(e, "/api/merchant/auth", model.SessionScopeMerchant)
 	var authHdr = new(merchant.Auth)
 	{
-		rtr.Post("/login", "", authHdr.Login)
+		rtr.Post("/login", "", authHdr.LoginRateLimit(), authHdr.Login)
 		rtr.Get("/logout", model.SessionScopeMerchant, authHdr.Logout)
 		rtr.Get("/info", model.SessionScopeMerchant, authHdr.Info)
 	}

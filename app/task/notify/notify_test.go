@@ -8,8 +8,9 @@ import (
 	"time"
 
 	applog "github.com/v03413/bepusdt/app/log"
-	"github.com/glebarez/sqlite"
 	"github.com/v03413/bepusdt/app/model"
+	"github.com/v03413/bepusdt/app/utils"
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -78,6 +79,10 @@ func newWaitingOrder(notifyURL string) model.Order {
 }
 
 func TestDeliverBepusdtStatusUpdateDoesNotHoldDBWhileHTTPIsPending(t *testing.T) {
+	// httptest 监听 127.0.0.1 属测试预期目标，关闭 SSRF 出站防护
+	utils.SetOutboundGuardEnabled(false)
+	t.Cleanup(func() { utils.SetOutboundGuardEnabled(true) })
+
 	db := newNotifyTestDB(t)
 	initNotifyTestLog(t)
 

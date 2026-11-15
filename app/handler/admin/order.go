@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 	"github.com/v03413/bepusdt/app/handler/base"
+	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/task/notify"
 	"github.com/v03413/bepusdt/app/utils"
@@ -159,7 +160,9 @@ func (Order) List(ctx *gin.Context) {
 
 	err := db.Preload("Wallet").Limit(req.Size).Offset((req.Page - 1) * req.Size).Order("id " + model.SafeSort(req.Sort)).Find(&data).Error
 	if err != nil {
-		base.Response(ctx, 400, err.Error())
+		// 不回显数据库错误细节，避免泄漏内部结构
+		log.Error("订单列表查询失败:", err.Error())
+		base.Response(ctx, 400, "查询失败，请稍后重试")
 
 		return
 	}

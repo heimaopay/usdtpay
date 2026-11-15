@@ -2,6 +2,7 @@ package epusdt
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
+	"github.com/spf13/cast"
 	"github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/utils"
@@ -97,7 +99,7 @@ func (Epusdt) Notify(ctx *gin.Context) {
 		return
 	}
 
-	if utils.EpusdtSign(m, model.AuthToken()) != sign {
+	if subtle.ConstantTimeCompare([]byte(utils.EpusdtSign(m, model.AuthToken())), []byte(cast.ToString(sign))) != 1 {
 		ctx.String(200, "fail")
 		return
 	}
@@ -444,7 +446,7 @@ func (Epusdt) SignVerify(ctx *gin.Context) {
 		return
 	}
 
-	if utils.EpusdtSign(m, model.AuthToken()) != sign {
+	if subtle.ConstantTimeCompare([]byte(utils.EpusdtSign(m, model.AuthToken())), []byte(cast.ToString(sign))) != 1 {
 		ctx.JSON(200, respFailJson("签名错误"))
 		ctx.Abort()
 

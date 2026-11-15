@@ -29,13 +29,14 @@ func Handler() *gin.Engine {
 	session.Options(sessions.Options{
 		MaxAge:   86400,
 		HttpOnly: true,
+		Secure:   !conf.Debug, // 全站 HTTPS（nginx 301），调试模式允许 http 本地联调
 		SameSite: http.SameSiteStrictMode,
 		Path:     "/",
 	})
 
 	engine.Use(sessions.Sessions("session", session))
 	engine.Use(gin.LoggerWithWriter(log.GetWriter()), gin.Recovery())
-	engine.Use(sessionAuth(), copyright())
+	engine.Use(sessionAuth())
 	engine.NoRoute(noRoute())
 	engine.GET("/", func(ctx *gin.Context) {
 		if !model.IsInstalled() {
@@ -149,12 +150,6 @@ func noRoute() gin.HandlerFunc {
 		}
 
 		ctx.Status(http.StatusNotFound)
-	}
-}
-
-func copyright() gin.HandlerFunc {
-	return func(ctx *gin.Context) {
-		ctx.Writer.Header().Set("Payment-Gateway", "https://github.com/v03413/BEpusdt")
 	}
 }
 

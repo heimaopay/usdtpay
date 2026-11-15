@@ -11,7 +11,7 @@ func authInit(e *gin.Engine) {
 	{
 		GetRegister(authRtr, "/info", true, authHdr.Info)
 		GetRegister(authRtr, "/menu", true, authHdr.Menu)
-		PostRegister(authRtr, "/login", false, authHdr.Login)
+		PostRegister(authRtr, "/login", false, authHdr.LoginRateLimit(), authHdr.Login)
 		PostRegister(authRtr, "/logout", true, authHdr.Logout)
 		PostRegister(authRtr, "/set_password", true, authHdr.SetPassword)
 	}

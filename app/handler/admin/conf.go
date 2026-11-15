@@ -12,6 +12,7 @@ import (
 	"github.com/v03413/bepusdt/app/handler/base"
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/notifier"
+	"github.com/v03413/bepusdt/app/utils"
 	"gorm.io/gorm"
 )
 
@@ -107,6 +108,30 @@ var allowedConfKeys = func() map[model.ConfKey]struct{} {
 // allowedConfKeyPrefixes 受控的动态配置键族；键名剩余部分只允许小写字母、数字和下划线。
 var allowedConfKeyPrefixes = []string{"rate_c2c_rank_", "rate_float_"}
 
+// outboundURLConfKeys 值为服务端会主动外呼的 URL 的配置键（RPC 端点/TON 全局配置/汇率源），
+// 写入时必须通过 SSRF 出站校验，防止把内网/保留地址写进配置。
+var outboundURLConfKeys = map[model.ConfKey]struct{}{
+	model.RpcEndpointPlasma:        {},
+	model.RpcEndpointBsc:           {},
+	model.RpcEndpointSolana:        {},
+	model.RpcEndpointXlayer:        {},
+	model.RpcEndpointPolygon:       {},
+	model.RpcEndpointArbitrum:      {},
+	model.RpcEndpointEthereum:      {},
+	model.RpcEndpointBase:          {},
+	model.RpcEndpointAptos:         {},
+	model.RpcEndpointTron:          {},
+	model.RpcGlobalConfigUrlTon:    {},
+	model.RateSyncCoingeckoApiUrl:  {},
+}
+
+// isOutboundURLConfKey 判断配置键是否为服务端出站 URL 类型
+func isOutboundURLConfKey(key model.ConfKey) bool {
+	_, ok := outboundURLConfKeys[key]
+
+	return ok
+}
+
 // checkWritableConfKey 校验配置键，返回规范化后的键；拒绝一切敏感键和未登记键。
 func checkWritableConfKey(raw string) (model.ConfKey, error) {
 	key := strings.ToLower(strings.TrimSpace(raw))
@@ -168,8 +193,18 @@ func (Conf) Set(ctx *gin.Context) {
 		return
 	}
 
+	// 服务端会主动外呼的 URL 配置：写入时即做 SSRF 出站校验（拒绝内网/回环/链路本地/保留地址）
+	value := strings.TrimSpace(req.Value)
+	if isOutboundURLConfKey(key) && value != "" {
+		if err := utils.ValidateOutboundURL(value); err != nil {
+			base.BadRequest(ctx, "配置值校验失败："+err.Error())
+
+			return
+		}
+	}
+
 	// SetK 在事务提交成功后自行刷新缓存；写失败必须返回 5xx，不能回显“配置成功”
-	if err := model.SetK(key, strings.TrimSpace(req.Value)); err != nil {
+	if err := model.SetK(key, value); err != nil {
 		base.Error(ctx, err)
 
 		return
@@ -299,8 +334,18 @@ func (Conf) Sets(ctx *gin.Context) {
 		}
 		seen[key] = struct{}{}
 
+		value := strings.TrimSpace(item.Value)
+		// 与 Set 一致：服务端外呼 URL 配置写入时做 SSRF 出站校验
+		if isOutboundURLConfKey(key) && value != "" {
+			if err := utils.ValidateOutboundURL(value); err != nil {
+				base.BadRequest(ctx, fmt.Sprintf("配置 %s 值校验失败：%v", key, err))
+
+				return
+			}
+		}
+
 		keys = append(keys, string(key))
-		data = append(data, model.Conf{K: key, V: strings.TrimSpace(item.Value)})
+		data = append(data, model.Conf{K: key, V: value})
 	}
 
 	// 删除与写入放进同一事务，避免中途失败造成配置丢失

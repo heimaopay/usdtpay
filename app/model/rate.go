@@ -60,7 +60,11 @@ func CoingeckoRate() error {
 	}
 
 	var url = fmt.Sprintf("%s/api/v3/simple/price?ids=%s&vs_currencies=%s", GetC(RateSyncCoingeckoApiUrl), strings.Join(ids, ","), strings.Join(fiats, ","))
-	var client = &http.Client{Timeout: 15 * time.Second}
+	if err := utils.ValidateOutboundURL(url); err != nil {
+		return fmt.Errorf("汇率源地址校验失败：%v", err)
+	}
+
+	var client = utils.NewSafeHTTPClient(15 * time.Second)
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {

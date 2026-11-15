@@ -22,6 +22,22 @@ type merchantLoginReq struct {
 	Password string `json:"password" binding:"required"`
 }
 
+// LoginRateLimit 商户登录接口 IP 限流：单 IP 每分钟最多 10 次尝试
+func (Auth) LoginRateLimit() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ip := ctx.ClientIP()
+		if model.LoginIPLimited(model.SessionScopeMerchant, ip) {
+			base.Response(ctx, 429, "登录尝试过于频繁，请稍后再试")
+			ctx.Abort()
+
+			return
+		}
+
+		model.RecordLoginAttempt(model.SessionScopeMerchant, ip)
+		ctx.Next()
+	}
+}
+
 // Login 商户后台登录。
 // 防护链：安全入口门（中间件）→ 失败锁定 → 账号表 bcrypt 校验（含时序抹平）
 // → 商户/账号状态校验 → 会话签发（独立 token，24 小时）。

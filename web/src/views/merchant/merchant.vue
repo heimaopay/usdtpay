@@ -79,7 +79,7 @@
         <a-input v-model="accountForm.username" placeholder="请输入登录账号" />
       </a-form-item>
       <a-form-item label="密码 (password)" required>
-        <a-input-password v-model="accountForm.password" placeholder="请输入密码（不少于6位）" />
+        <a-input-password v-model="accountForm.password" placeholder="不少于8位且需同时包含字母和数字" />
       </a-form-item>
     </a-form>
   </a-modal>
@@ -187,6 +187,9 @@ const handleAssignAccount = (record: any) => {
 // 提交分配登录账号（调用 /api/merchant/user/add）
 const handleAssignAccountSubmit = async () => {
   if (!accountForm.username || !accountForm.password) return Message.warning("登录账号和密码不能为空");
+  if (accountForm.password.length < 8 || !/[a-zA-Z]/.test(accountForm.password) || !/\d/.test(accountForm.password)) {
+    return Message.warning("密码不少于8位且需同时包含字母和数字");
+  }
   accountSubmitLoading.value = true;
   try {
     // 这里改成了正确的后端路由 /api/merchant/user/add
@@ -223,15 +226,14 @@ const handleCopyInfo = (record: any) => {
 };
 
 // 【新增：生成随机密钥】
-// 生成 32 位随机商户密钥（字母+数字）
+// 生成 64 位随机商户密钥（crypto.getRandomValues，非 Math.random，保证密钥强度）
 const generateRandomKey = () => {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let result = '';
-  for (let i = 0; i < 32; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  form.api_key = result;
-  Message.success("已生成新的 32 位随机密钥");
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  form.api_key = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  Message.success("已生成新的 64 位随机密钥");
 };
 
 onMounted(() => {

@@ -64,7 +64,13 @@ func Handle(order model.Order) error {
 }
 
 func epay(ctx context.Context, order model.Order) error {
-	var client = http.Client{Timeout: time.Second * 5}
+	var client = utils.NewSafeHTTPClient(time.Second * 5)
+	if err := utils.ValidateOutboundURL(order.NotifyUrl); err != nil {
+		markNotifyFail(order, "回调地址校验失败："+err.Error())
+
+		return err
+	}
+
 	var notifyUrl = fmt.Sprintf("%s?%s", order.NotifyUrl, order.BuildNotifyParams())
 
 	postReq, err2 := http.NewRequestWithContext(ctx, "GET", notifyUrl, nil)
@@ -72,7 +78,6 @@ func epay(ctx context.Context, order model.Order) error {
 		return err2
 	}
 
-	postReq.Header.Set("Powered-By", "https://github.com/v03413/bepusdt")
 	resp, err := client.Do(postReq)
 	if err != nil {
 		return err
@@ -138,7 +143,13 @@ func heimaopay(ctx context.Context, order model.Order) error {
 		return err
 	}
 
-	var client = http.Client{Timeout: time.Second * 5}
+	var client = utils.NewSafeHTTPClient(time.Second * 5)
+	if err := utils.ValidateOutboundURL(order.NotifyUrl); err != nil {
+		markNotifyFail(order, "回调地址校验失败："+err.Error())
+
+		return err
+	}
+
 	postReq, err := http.NewRequestWithContext(ctx, "POST", order.NotifyUrl, bytes.NewReader(jsonBody))
 	if err != nil {
 		markNotifyFail(order, err.Error())
@@ -196,7 +207,13 @@ func epusdt(ctx context.Context, order model.Order) error {
 
 	// 再次序列化
 	jsonBody, err = json.Marshal(body)
-	var client = http.Client{Timeout: time.Second * 5}
+	var client = utils.NewSafeHTTPClient(time.Second * 5)
+	if err = utils.ValidateOutboundURL(order.NotifyUrl); err != nil {
+		markNotifyFail(order, "回调地址校验失败："+err.Error())
+
+		return err
+	}
+
 	var postReq, err2 = http.NewRequestWithContext(ctx, "POST", order.NotifyUrl, strings.NewReader(string(jsonBody)))
 	if err2 != nil {
 		markNotifyFail(order, err2.Error())
@@ -205,7 +222,6 @@ func epusdt(ctx context.Context, order model.Order) error {
 	}
 
 	postReq.Header.Set("Content-Type", "application/json")
-	postReq.Header.Set("Powered-By", "https://github.com/v03413/bepusdt")
 	postReq.Header.Set("User-Agent", "BEpusdt/"+app.Version)
 	resp, err := client.Do(postReq)
 	if err != nil {
@@ -236,7 +252,7 @@ func Bepusdt(o model.Order) {
 	}
 
 	var authToken = model.AuthToken()
-	var client = &http.Client{Timeout: time.Second * 5}
+	var client = utils.NewSafeHTTPClient(time.Second * 5)
 	go func() {
 		// 兜底 panic：回调协程不允许拖垮进程（本包被 task 依赖，不能引用 task.safeGo，内联实现）
 		defer func() {
@@ -294,13 +310,16 @@ func deliverBepusdtStatusUpdate(db *gorm.DB, client *http.Client, authToken stri
 	body.Signature = utils.EpusdtSign(data, authToken)
 
 	jsonBody, _ = json.Marshal(body)
+	if err := utils.ValidateOutboundURL(current.NotifyUrl); err != nil {
+		return fmt.Errorf("回调地址校验失败：%v", err)
+	}
+
 	req, err := http.NewRequest("POST", current.NotifyUrl, strings.NewReader(string(jsonBody)))
 	if err != nil {
 		return err
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Powered-By", "https://github.com/v03413/BEpusdt")
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

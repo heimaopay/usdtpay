@@ -5,6 +5,7 @@ package model
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"sync"
 	"time"
 
@@ -129,6 +130,84 @@ func ClearLoginFail(scope, username string) {
 
 func loginFailKey(scope, username string) string {
 	return loginFailPrefix + scope + ":" + username
+}
+
+// ---- 登录接口 IP 限流（内存滑动窗口，防止单 IP 高频试密码） ----
+
+const (
+	loginIPMax    = 10
+	loginIPWindow = time.Minute
+	loginIPPrefix = "login_ip_rl:"
+)
+
+// LoginIPLimited 同一来源 IP 在窗口期内登录尝试次数达到上限
+func LoginIPLimited(scope, ip string) bool {
+	v, ok := cache.Get(loginIPKey(scope, ip))
+	if !ok {
+		return false
+	}
+
+	n, ok := v.(int)
+
+	return ok && n >= loginIPMax
+}
+
+// RecordLoginAttempt 记录一次登录尝试（无论成败）
+func RecordLoginAttempt(scope, ip string) {
+	n := 0
+	if v, ok := cache.Get(loginIPKey(scope, ip)); ok {
+		if c, ok := v.(int); ok {
+			n = c
+		}
+	}
+
+	cache.Set(loginIPKey(scope, ip), n+1, loginIPWindow)
+}
+
+func loginIPKey(scope, ip string) string {
+	return loginIPPrefix + scope + ":" + ip
+}
+
+// ---- 凭据强度策略（超管与商户共用） ----
+
+// ValidatePasswordStrength 密码 ≥8 位且必须同时包含字母和数字
+func ValidatePasswordStrength(pw string) error {
+	if len(pw) < 8 {
+		return fmt.Errorf("密码长度不能少于 8 位")
+	}
+
+	var hasLetter, hasDigit bool
+	for _, c := range pw {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+			hasLetter = true
+		case c >= '0' && c <= '9':
+			hasDigit = true
+		}
+	}
+
+	if !hasLetter || !hasDigit {
+		return fmt.Errorf("密码必须同时包含字母和数字")
+	}
+
+	return nil
+}
+
+// ValidateApiKeyStrength ApiKey ≥32 位且仅限字母数字：
+// ApiKey 是商户开放 API 的唯一 MD5 验签密钥，弱密钥等同于无鉴权（渗透测试已实际验证）。
+func ValidateApiKeyStrength(key string) error {
+	if len(key) < 32 {
+		return fmt.Errorf("ApiKey 长度不能少于 32 位")
+	}
+
+	for _, c := range key {
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlnum {
+			return fmt.Errorf("ApiKey 仅允许包含字母和数字")
+		}
+	}
+
+	return nil
 }
 
 // ---- 时序防侧信道 ----

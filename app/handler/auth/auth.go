@@ -363,6 +363,22 @@ func (Auth) Menu(ctx *gin.Context) {
 	base.Ok(ctx, data)
 }
 
+// LoginRateLimit 登录接口 IP 限流中间件：单 IP 每分钟最多 10 次尝试
+func (Auth) LoginRateLimit() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ip := ctx.ClientIP()
+		if model.LoginIPLimited(model.SessionScopeAdmin, ip) {
+			base.Response(ctx, 429, "登录尝试过于频繁，请稍后再试")
+			ctx.Abort()
+
+			return
+		}
+
+		model.RecordLoginAttempt(model.SessionScopeAdmin, ip)
+		ctx.Next()
+	}
+}
+
 func (Auth) Login(ctx *gin.Context) {
 	var req authLoginReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -371,8 +387,18 @@ func (Auth) Login(ctx *gin.Context) {
 		return
 	}
 
+	// 登录失败锁定：连续失败 5 次锁定 15 分钟（渗透测试确认此前无任何防护）
+	if model.LoginFailLocked(model.SessionScopeAdmin, req.Username) {
+		base.Response(ctx, 429, "失败次数过多，账号已临时锁定，请 15 分钟后再试")
+
+		return
+	}
+
 	var username = model.GetK(model.AdminUsername)
 	if req.Username != username {
+		// 用户名不存在也做等价耗时比对，抹平响应时间差
+		model.BcryptDummyCompare(req.Password)
+		model.RecordLoginFail(model.SessionScopeAdmin, req.Username)
 		base.Response(ctx, 400, "用户名或密码错误")
 
 		return
@@ -380,10 +406,13 @@ func (Auth) Login(ctx *gin.Context) {
 
 	var password = model.GetK(model.AdminPassword)
 	if bcrypt.CompareHashAndPassword([]byte(password), []byte(req.Password)) != nil {
+		model.RecordLoginFail(model.SessionScopeAdmin, req.Username)
 		base.Response(ctx, 400, "用户名或密码错误")
 
 		return
 	}
+
+	model.ClearLoginFail(model.SessionScopeAdmin, req.Username)
 
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
@@ -433,8 +462,8 @@ func (Auth) SetPassword(ctx *gin.Context) {
 	}
 
 	var newPassword = strings.TrimSpace(req.NewPassword)
-	if len(newPassword) < 6 {
-		base.BadRequest(ctx, "新密码长度不能少于6位")
+	if err := model.ValidatePasswordStrength(newPassword); err != nil {
+		base.BadRequest(ctx, err.Error())
 
 		return
 	}

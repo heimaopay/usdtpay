@@ -2,6 +2,7 @@ package epay
 
 import (
 	"crypto/md5"
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -62,7 +63,7 @@ func (e Epay) Submit(ctx *gin.Context) {
 		return
 	}
 
-	if e.sign(dataMap, model.AuthToken()) != data.Sign {
+	if subtle.ConstantTimeCompare([]byte(e.sign(dataMap, model.AuthToken())), []byte(data.Sign)) != 1 {
 		ctx.String(200, "签名错误")
 
 		return

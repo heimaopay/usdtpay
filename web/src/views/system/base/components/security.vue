@@ -118,8 +118,19 @@ const passwordRules = {
       message: "新密码不能为空"
     },
     {
-      minLength: 6,
-      message: "新密码长度不能少于6位"
+      minLength: 8,
+      message: "新密码长度不能少于8位"
+    },
+    {
+      validator: (value: string, cb: any) => {
+        const hasLetter = /[a-zA-Z]/.test(value);
+        const hasDigit = /\d/.test(value);
+        if (!hasLetter || !hasDigit) {
+          cb("密码必须同时包含字母和数字");
+        } else {
+          cb();
+        }
+      }
     }
   ],
   confirm_password: [

@@ -10,12 +10,17 @@ import (
 	"github.com/tidwall/gjson"
 	applog "github.com/v03413/bepusdt/app/log"
 	"github.com/v03413/bepusdt/app/model"
+	"github.com/v03413/bepusdt/app/utils"
 )
 
 // 任务测试的公共环境：临时日志目录、临时 SQLite 和主网交易 fixture
 
 func initTaskTestEnv(t *testing.T, kv map[model.ConfKey]string) {
 	t.Helper()
+
+	// 测试的 RPC 端点与回调目标均为 127.0.0.1 的 httptest 服务，关闭 SSRF 出站防护
+	utils.SetOutboundGuardEnabled(false)
+	t.Cleanup(func() { utils.SetOutboundGuardEnabled(true) })
 
 	if err := applog.Init(filepath.Join(t.TempDir(), "logs")); err != nil {
 		t.Fatalf("init log: %v", err)

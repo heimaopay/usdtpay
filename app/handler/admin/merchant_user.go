@@ -42,8 +42,8 @@ func (MerchantUser) Create(ctx *gin.Context) {
 		return
 	}
 
-	if len(req.Password) < 6 {
-		base.BadRequest(ctx, "密码长度不能少于6位")
+	if err := model.ValidatePasswordStrength(req.Password); err != nil {
+		base.BadRequest(ctx, err.Error())
 
 		return
 	}

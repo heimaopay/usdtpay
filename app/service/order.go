@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/shopspring/decimal"
 	"github.com/v03413/bepusdt/app/model"
+	"github.com/v03413/bepusdt/app/utils"
 )
 
 func JeepaySign(params map[string]any, key string) string {
@@ -96,18 +95,9 @@ func DecodeSignedRequest(raw []byte, out any) (map[string]any, error) {
 }
 
 func ValidateSafeURL(rawURL string) error {
-	if rawURL == "" {
-		return nil
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return errors.New("回调地址格式错误")
-	}
-	ip := net.ParseIP(u.Hostname())
-	if ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
-		return errors.New("禁止内网地址")
-	}
-	return nil
+	// ValidateSafeURL 统一收敛到 SSRF 防护出口：格式 + scheme + 内网/回环/链路本地/保留地址全量校验
+	// （含 DNS 解析后逐 IP 校验，防域名解析到内网 / DNS rebinding / 十进制 IP 变体）
+	return utils.ValidateOutboundURL(rawURL)
 }
 
 type UnifiedOrderReq struct {

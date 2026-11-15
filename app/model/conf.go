@@ -1,6 +1,8 @@
 package model
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strings"
@@ -10,7 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cast"
 	"github.com/v03413/bepusdt/app/utils"
-	"github.com/v03413/go-cache"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -155,15 +156,15 @@ func CheckoutUrl(host, id string) string {
 }
 
 func ConfInit() {
-	var hash = utils.StrSha256(utils.Md5String(time.Now().String()))
-	var secure = "/" + hash[:10]
-	var token = strings.ToUpper(utils.Md5String(hash[18:28]))
-	var username = hash[10:20]
-	var password = hash[20:30]
+	// 凭据一律由 crypto/rand 生成（禁止以时间等可预测值作熵源）
+	var secure = "/" + randomHex(10)
+	var token = strings.ToUpper(randomHex(16))
+	var username = randomHex(8)
+	var password = randomHex(12)
 	var encrypt, _ = bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	var data = map[ConfKey]string{
 		ApiAuthToken:  token,
-		AdminSecret:   utils.StrSha256(hash),
+		AdminSecret:   utils.StrSha256(token + username + secure),
 		AdminSecure:   secure,
 		AdminUsername: username,
 		AdminPassword: string(encrypt),
@@ -204,13 +205,8 @@ func ConfInit() {
 
 	Db.Create(&rows)
 
-	// 数据丢到缓存，前台首次访问时会展示这部分初始化信息；明文密码只这一次保存到缓存，不写入数据库
-	cache.Set(string(SystemInstallLock), gin.H{
-		"username": username,
-		"password": password,
-		"secure":   secure,
-		"token":    token,
-	}, -1)
+	// 安全约束：初始化凭据只输出到服务端控制台（docker logs / 终端），绝不写入 HTTP 响应或进程缓存，
+	// 避免“上线后任何人抢先访问 / 即可截获明文凭据”的竞态。
 }
 
 func AuthToken() string {
@@ -226,13 +222,20 @@ func InstallLock() {
 	SetK(SystemInstallLock, "1")
 }
 
+// GetInstallInfo 已废弃：初始化凭据不再经 HTTP 输出，仅保留空实现以兼容模板渲染签名。
 func GetInstallInfo() gin.H {
-	if info, ok := cache.Get(string(SystemInstallLock)); ok {
-
-		return info.(gin.H)
-	}
 
 	return gin.H{}
+}
+
+// randomHex 返回 n 长度（2*n 个十六进制字符）的加密随机字符串
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := cryptorand.Read(b); err != nil {
+		panic(fmt.Sprintf("crypto/rand 读取失败：%v", err))
+	}
+
+	return hex.EncodeToString(b)
 }
 
 func GetTronGridApiKeys() []string {

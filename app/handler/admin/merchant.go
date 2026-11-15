@@ -79,10 +79,18 @@ func (Merchant) Add(ctx *gin.Context) {
 		status = *req.Status
 	}
 
+	// ApiKey 是商户开放 API 的唯一验签凭据：强制强度校验（≥32 位字母数字），
+	// 弱密钥等同于无鉴权（渗透测试已用弱 token 实际完成下单）
+	if err := model.ValidateApiKeyStrength(strings.TrimSpace(req.ApiKey)); err != nil {
+		base.BadRequest(ctx, err.Error())
+
+		return
+	}
+
 	m := model.Merchant{
 		MchNo:         req.MchNo,
 		Name:          req.Name,
-		ApiKey:        req.ApiKey,
+		ApiKey:        strings.TrimSpace(req.ApiKey),
 		WalletAddress: req.WalletAddress,
 		ProductId:     req.ProductId,
 		NotifyUrl:     req.NotifyUrl,
@@ -146,7 +154,13 @@ func (Merchant) Mod(ctx *gin.Context) {
 	}
 	// 密钥不回显：只有显式填写新值才覆盖，留空/nil 保持原密钥
 	if req.ApiKey != nil && strings.TrimSpace(*req.ApiKey) != "" {
-		m.ApiKey = *req.ApiKey
+		if err := model.ValidateApiKeyStrength(strings.TrimSpace(*req.ApiKey)); err != nil {
+			base.BadRequest(ctx, err.Error())
+
+			return
+		}
+
+		m.ApiKey = strings.TrimSpace(*req.ApiKey)
 	}
 	if req.WalletAddress != nil {
 		m.WalletAddress = *req.WalletAddress
