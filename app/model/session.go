@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package model
 
 import (
@@ -131,6 +133,9 @@ func loginFailKey(scope, username string) string {
 
 // ---- 时序防侧信道 ----
 
+// dummyHash 用 sync.Once 保证并发下只初始化一次（懒加载 + 线程安全）：
+// 多个登录请求同时触发 BcryptDummyCompare 时也只会生成一份 bcrypt 哈希，
+// 之后所有请求复用同一份哈希，既避免重复计算、也不存在并发写竞争。
 var (
 	dummyHashOnce sync.Once
 	dummyHash     []byte

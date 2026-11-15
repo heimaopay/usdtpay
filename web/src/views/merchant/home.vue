@@ -1,4 +1,9 @@
-﻿<template>
+﻿<!--
+  商户端工作台页面：展示今日订单数、今日交易额、成功率与当前商户号等经营指标，
+  并提供「查看订单」「API 对接设置」快捷入口。
+  版权归属：heimaopay
+-->
+<template>
   <div class="snow-page">
     <div class="snow-inner">
       <a-row :gutter="16" style="margin-bottom: 20px;">
@@ -49,6 +54,7 @@ const stats = ref({
   mchNo: "-"
 });
 
+// 获取当前登录商户信息，回填「当前商户号」字段
 const fetchInfo = async () => {
   try {
     const res = await axios.get("/api/merchant/auth/info");

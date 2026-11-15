@@ -1,4 +1,8 @@
-﻿<template>
+﻿<!--
+  商户订单列表页面：分页展示当前登录商户的收款订单及其状态流转。
+  版权归属：heimaopay
+-->
+<template>
   <div class="snow-page">
     <div class="snow-inner">
       <a-table
@@ -43,6 +47,7 @@ const columns = [
   { title: "创建时间", dataIndex: "created_at", width: 180 }
 ];
 
+// 分页拉取当前登录商户的订单列表
 const fetchData = async () => {
   loading.value = true;
   try {
@@ -58,6 +63,7 @@ const fetchData = async () => {
   }
 };
 
+// 页码变更后重新拉取订单列表
 const onPageChange = (page: number) => {
   pagination.current = page;
   fetchData();

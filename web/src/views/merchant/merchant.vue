@@ -1,3 +1,7 @@
+<!--
+  商户管理页面（超管端）：商户的增删改查、登录账号分配、随机密钥生成与一键复制对接信息。
+  版权归属：heimaopay
+-->
 <template>
   <div class="snow-page">
     <div class="snow-inner">
@@ -112,6 +116,7 @@ const columns = [
   { title: "操作", slotName: "optional", fixed: "right", width: 320 }
 ];
 
+// 拉取商户列表（分页）
 const fetchData = async () => {
   loading.value = true;
   try {
@@ -126,16 +131,19 @@ const fetchData = async () => {
   }
 };
 
+// 打开「新增商户」弹窗并重置表单为初始值
 const handleAdd = () => {
   Object.assign(form, { id: 0, mch_no: "", name: "", api_key: "", wallet_address: "", product_id: "", notify_url: "", status: 1, remark: "" });
   modalVisible.value = true;
 };
 
+// 打开「编辑商户」弹窗并回填当前记录
 const handleEdit = (record: any) => {
   Object.assign(form, record);
   modalVisible.value = true;
 };
 
+// 提交新增/修改商户表单（根据 form.id 判断走 add 或 mod 接口）
 const handleSubmit = async () => {
   if (!form.mch_no || !form.api_key) return Message.warning("商户号和密钥不能为空");
   submitLoading.value = true;
@@ -156,6 +164,7 @@ const handleSubmit = async () => {
   }
 };
 
+// 删除指定商户
 const handleDelete = async (record: any) => {
   try {
     const res = await axios.post("/api/merchant/del", { id: record.id });
@@ -169,11 +178,13 @@ const handleDelete = async (record: any) => {
 };
 
 // 【修复：分配登录账号的请求地址】
+// 打开「分配登录账号」弹窗，并预填当前商户的 merchant_id
 const handleAssignAccount = (record: any) => {
   Object.assign(accountForm, { merchant_id: record.id, username: "", password: "" });
   accountModalVisible.value = true;
 };
 
+// 提交分配登录账号（调用 /api/merchant/user/add）
 const handleAssignAccountSubmit = async () => {
   if (!accountForm.username || !accountForm.password) return Message.warning("登录账号和密码不能为空");
   accountSubmitLoading.value = true;
@@ -194,6 +205,7 @@ const handleAssignAccountSubmit = async () => {
 };
 
 // 【修复：一键复制对接信息（修复审计报告的 C-M12 漏洞，地址改为正确的 unifiedOrder）】
+// 一键复制商户对接信息（统一支付网关 / 订单查询网关 / 支付类型）
 const handleCopyInfo = (record: any) => {
   const host = window.location.origin;
   const info = `【heimaopay 支付网关对接信息】
@@ -211,6 +223,7 @@ const handleCopyInfo = (record: any) => {
 };
 
 // 【新增：生成随机密钥】
+// 生成 32 位随机商户密钥（字母+数字）
 const generateRandomKey = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';

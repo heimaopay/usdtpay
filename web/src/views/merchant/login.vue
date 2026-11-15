@@ -1,3 +1,7 @@
+<!--
+  商户端登录页面：账号密码登录，成功后保存 token 并跳转至商户工作台。
+  版权归属：heimaopay
+-->
 <template>
   <div class="container">
     <div class="login_box">
@@ -56,6 +60,7 @@ const form = reactive({
 const loading = ref(false);
 const errorMsg = ref("");
 
+// 提交登录：校验必填项、请求登录接口、保存 token 并跳转工作台
 async function handleLogin() {
   if (loading.value) return;
 

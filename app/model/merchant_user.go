@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package model
 
 import (
@@ -6,6 +8,7 @@ import (
 	"time"
 )
 
+// 商户登录账号状态：MerchantUserStatusEnable 启用，MerchantUserStatusDisable 停用。
 const (
 	MerchantUserStatusEnable  uint8 = 1
 	MerchantUserStatusDisable uint8 = 0
@@ -26,6 +29,7 @@ type MerchantUser struct {
 	AutoTimeAt
 }
 
+// TableName 返回商户登录账号表名（GORM 约定）。
 func (MerchantUser) TableName() string {
 	return "bep_merchant_user"
 }
@@ -35,6 +39,7 @@ func (m *MerchantUser) trim() {
 	m.Remark = strings.TrimSpace(m.Remark)
 }
 
+// Validate 校验账号字段合法性（登录名、归属商户、状态），写库前调用。
 func (m *MerchantUser) Validate() error {
 	m.trim()
 	if m.Username == "" {
@@ -50,7 +55,10 @@ func (m *MerchantUser) Validate() error {
 	return nil
 }
 
-// CreateMerchantUser 创建商户登录账号（超管「分配账号」使用；用户名全局唯一由唯一索引保证）
+// CreateMerchantUser 创建商户登录账号（超管「分配账号」使用）。
+// 并发安全说明：先查后建（check-then-create）在并发为同一商户分配账号时存在竞态窗口，
+// 但 merchant_id 与 username 均有唯一索引兜底——两个并发请求只有一个能成功落库，
+// 另一个因唯一约束冲突返回错误，从而保证「一商户一账号」不被并发打破。
 func CreateMerchantUser(m *MerchantUser) error {
 	if err := m.Validate(); err != nil {
 		return err
@@ -70,6 +78,7 @@ func CreateMerchantUser(m *MerchantUser) error {
 	return Db.Create(m).Error
 }
 
+// GetMerchantUserByUsername 按登录名查询商户登录账号（内部对登录名做 TrimSpace 归一化）。
 func GetMerchantUserByUsername(username string) (MerchantUser, error) {
 	var mu MerchantUser
 	if err := Db.Where("username = ?", strings.TrimSpace(username)).First(&mu).Error; err != nil {
@@ -79,6 +88,9 @@ func GetMerchantUserByUsername(username string) (MerchantUser, error) {
 	return mu, nil
 }
 
+// GetMerchantUserByMerchantId 按归属商户 ID 查询该商户绑定的登录账号。
+// 以 merchant_id 作为精确隔离条件：只返回指定商户名下的账号，
+// 不会跨商户串号（例如误取到其他商户的登录凭据）。
 func GetMerchantUserByMerchantId(merchantId int64) (MerchantUser, error) {
 	var mu MerchantUser
 	if err := Db.Where("merchant_id = ?", merchantId).First(&mu).Error; err != nil {

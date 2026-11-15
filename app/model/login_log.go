@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package model
 
 import (
@@ -26,6 +28,7 @@ type LoginLog struct {
 	AutoTimeAt
 }
 
+// TableName 返回登录日志表名（GORM 约定）。
 func (LoginLog) TableName() string {
 	return "bep_login_log"
 }

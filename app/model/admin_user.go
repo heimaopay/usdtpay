@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package model
 
 import (
@@ -6,6 +8,7 @@ import (
 	"time"
 )
 
+// 超管账号状态：AdminUserStatusEnable 启用，AdminUserStatusDisable 停用。
 const (
 	AdminUserStatusEnable  uint8 = 1
 	AdminUserStatusDisable uint8 = 0
@@ -25,10 +28,12 @@ type AdminUser struct {
 	AutoTimeAt
 }
 
+// TableName 返回超管账号表名（GORM 约定）。
 func (AdminUser) TableName() string {
 	return "bep_admin_user"
 }
 
+// GetAdminUserByUsername 按登录名查询超管账号（内部对登录名做 TrimSpace 归一化）。
 func GetAdminUserByUsername(username string) (AdminUser, error) {
 	var au AdminUser
 	if err := Db.Where("username = ?", strings.TrimSpace(username)).First(&au).Error; err != nil {
@@ -38,6 +43,7 @@ func GetAdminUserByUsername(username string) (AdminUser, error) {
 	return au, nil
 }
 
+// GetAdminUserByID 按主键 ID 查询超管账号。
 func GetAdminUserByID(id int64) (AdminUser, error) {
 	var au AdminUser
 	if err := Db.Where("id = ?", id).First(&au).Error; err != nil {

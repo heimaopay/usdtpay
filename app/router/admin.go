@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package router
 
 import (
@@ -5,6 +7,8 @@ import (
 	"github.com/v03413/bepusdt/app/handler/admin"
 )
 
+// adminInit 超管端路由组：按资源前缀分组注册 conf / wallet / order / rate / dashboard /
+// merchant / merchant/user / upstream 各管理接口，均需超管登录鉴权。
 func adminInit(e *gin.Engine) {
 	var confRtr = e.Group("/api/conf")
 	var confHdr = new(admin.Conf)

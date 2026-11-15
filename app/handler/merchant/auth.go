@@ -1,3 +1,5 @@
+// Copyright (c) 2026 heimaopay. All rights reserved.
+
 package merchant
 
 import (
@@ -12,6 +14,7 @@ import (
 	"github.com/v03413/bepusdt/app/model"
 )
 
+// Auth 商户后台登录与鉴权处理器：登录、退出、会话信息。
 type Auth struct{}
 
 type merchantLoginReq struct {
