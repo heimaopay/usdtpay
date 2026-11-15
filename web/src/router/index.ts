@@ -39,6 +39,10 @@ const router = createRouter({
  */
 router.beforeEach(async (to: any, _: any, next: any) => {
   NProgress.start(); // 开启进度条
+
+  // 商户登录页始终公开，无论是否持有 token 都直接放行
+  if (to.path === "/merchant/login") return next();
+
   const store = useUserInfoStore(pinia);
   const routeStore = useRouteConfigStore(pinia);
   const { token } = storeToRefs(store);

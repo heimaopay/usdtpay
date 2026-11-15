@@ -39,6 +39,33 @@ export const staticRoutes = [
     }
   },
   {
+    path: "/merchant/login",
+    name: "merchant-login",
+    component: () => import("@/views/merchant/login.vue"),
+    meta: {
+      title: "merchant-login",
+      requiresAuth: false
+    }
+  },
+  {
+    path: "/merchant/home",
+    name: "merchant-home",
+    component: () => import("@/views/merchant/home.vue"),
+    meta: {
+      title: "merchant-home",
+      requiresAuth: true
+    }
+  },
+  {
+    path: "/merchant/order",
+    name: "merchant-order",
+    component: () => import("@/views/merchant/order.vue"),
+    meta: {
+      title: "merchant-order",
+      requiresAuth: true
+    }
+  },
+  {
     path: "/layout",
     name: "layout",
     redirect: HOME_PATH,
