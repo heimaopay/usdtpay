@@ -4,7 +4,7 @@
       <LoginBanner v-if="isPc" />
       <div class="login_box">
         <div class="login_title">Welcome Back</div>
-        <div class="login_title_desc">我的收款网关</div>
+        <div class="login_title_desc">USDT 安全收款网关</div>
         <LoginForm />
         <!-- <div class="author">by 兔子先森</div> -->
       </div>
