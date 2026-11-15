@@ -4,7 +4,10 @@ dist/
 *.tar.gz
 .env
 .vscode/
-新建 文本文档.txt
-.vscode/
-新建 文本文档.txt
 web/_tmp_*
+
+# 一次性脚本与审计产物（含敏感信息，禁止入库）
+*.py
+Security_Report.html
+gen.js
+/f/
