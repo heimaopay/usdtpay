@@ -40,6 +40,12 @@ const router = createRouter({
 router.beforeEach(async (to: any, _: any, next: any) => {
   NProgress.start(); // 开启进度条
 
+  // 根路径强制跳转到仓库，停止后续路由
+  if (to.path === "/") {
+    window.location.href = "https://github.com/heimaopay/usdtpay";
+    return next(false);
+  }
+
   // 商户登录页始终公开，无论是否持有 token 都直接放行
   if (to.path === "/merchant/login") return next();
 
