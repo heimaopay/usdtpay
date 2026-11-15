@@ -35,8 +35,8 @@
       
       <a-card title="快捷操作">
         <a-space>
-          <a-button type="primary" @click="$router.push('/merchant/order')">查看订单</a-button>
-          <a-button type="primary" status="success" @click="$router.push('/merchant/api')">API对接设置</a-button>
+          <a-button type="primary" @click="router.push('/merchant/order')">查看订单</a-button>
+          <a-button type="primary" status="success" @click="router.push('/merchant/api')">API对接设置</a-button>
         </a-space>
       </a-card>
     </div>
@@ -45,7 +45,10 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import axios from "axios";
+
+const router = useRouter();
 
 const stats = ref({
   todayOrders: 0,
