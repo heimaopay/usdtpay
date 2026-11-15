@@ -41,10 +41,10 @@ const router = createRouter({
 router.beforeEach(async (to: any, _: any, next: any) => {
   NProgress.start(); // 开启进度条
 
-  // 根路径强制跳转到仓库，停止后续路由（replace 避免后退键回到根路径再次触发跳转）
+  // 根路径（无 hash）跳转到商户登录页：SPA 入口承载所有 hash 深链接，
+  // 这里只拦截 to.path === "/"，不影响 /#/merchant/login 等带 hash 的直达访问
   if (to.path === "/") {
-    window.location.replace("https://github.com/heimaopay/usdtpay");
-    return next(false);
+    return next("/merchant/login");
   }
 
   // 商户端页面（/merchant/xxx）使用独立的商户令牌，不参与超管路由树初始化，
