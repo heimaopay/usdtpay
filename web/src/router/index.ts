@@ -40,9 +40,9 @@ const router = createRouter({
 router.beforeEach(async (to: any, _: any, next: any) => {
   NProgress.start(); // 开启进度条
 
-  // 根路径强制跳转到仓库，停止后续路由
+  // 根路径强制跳转到仓库，停止后续路由（replace 避免后退键回到根路径再次触发跳转）
   if (to.path === "/") {
-    window.location.href = "https://github.com/heimaopay/usdtpay";
+    window.location.replace("https://github.com/heimaopay/usdtpay");
     return next(false);
   }
 
@@ -80,14 +80,37 @@ router.beforeEach(async (to: any, _: any, next: any) => {
   // 解决刷新页面404的问题
   if (!routeTree.value.length) {
     const routeStore = useRouteConfigStore(pinia);
-    // 获取账号信息
-    await store.setAccount();
-    // 获取路由信息
-    await routeStore.initSetRouter();
+    // 初始化失败标记：同一轮导航只尝试一次，杜绝"空 routeTree -> next 重入 -> 再初始化"死循环
+    if (!routeStore.isInitializing) {
+      try {
+        // 获取账号信息
+        await store.setAccount();
+        // 获取路由信息
+        await routeStore.initSetRouter();
+      } catch (error: any) {
+        // 初始化失败（网络异常/接口返回异常/空路由数据）：清除本地凭证并回登录页，绝不无限重试
+        console.warn("路由初始化失败，请重新登录", error?.message);
+        routeStore.resetRoute();
+        store.logOut();
+        NProgress.done();
+        return next("/login");
+      }
 
-    // 普通路由需要添加query
-    // 动态路由会自动匹配params
-    return next({ path: to.path, query: to.query });
+      // 初始化成功但路由树仍为空（后端返回空数据）：同样回登录页兜底
+      if (!routeTree.value.length) {
+        routeStore.resetRoute();
+        store.logOut();
+        NProgress.done();
+        return next("/login");
+      }
+
+      // 普通路由需要添加query
+      // 动态路由会自动匹配params
+      return next({ path: to.path, query: to.query });
+    }
+
+    // isInitializing 为 true 说明上一轮初始化刚启动未完成，直接放行等待本轮结果
+    return next();
   }
 
   // 获取外链路由的处理函数

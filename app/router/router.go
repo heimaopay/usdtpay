@@ -51,7 +51,12 @@ func Handler() *gin.Engine {
 			return
 		}
 
-		if url := model.GetC(model.HomeRedirectUrl); url != "" {
+		// 根路径跳转：优先取后台配置 home_redirect_url；未配置时兜底跳转默认仓库地址
+		url := model.GetC(model.HomeRedirectUrl)
+		if url == "" {
+			url = conf.Github
+		}
+		if url != "" {
 			ctx.Redirect(302, url)
 			return
 		}

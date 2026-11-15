@@ -1,4 +1,4 @@
-import axios from "axios";
+﻿import axios from "axios";
 
 import { Message } from "@arco-design/web-vue";
 import { useUserInfoStore } from "@/store/modules/user-info";
@@ -79,22 +79,36 @@ service.interceptors.response.use(
     return Promise.resolve(res);
   },
   function (error: any) {
-    // 处理 HTTP 错误状态码
-    if (error.response) {
-      if (error.response.status === 403) {
-        localStorage.removeItem("user-info");
-        const userStore = useUserInfoStore(pinia);
-        userStore.logOut();
+    // 网络层故障：无响应（后端宕机/网关 502/CORS/断网），必须 reject，否则上层解构 undefined 会抛 TypeError
+    if (!error.response) {
+      Message.error("网络连接失败或服务不可用，请检查网络后重试");
 
-        Message.error("登录已过期，请重新登录");
-
-        const basePath = window.location.pathname.split("#")[0];
-
-        return (window.location.href = `${basePath}#/login`);
-      }
-
-      return Message.error(error.message || "请求失败");
+      return Promise.reject(error);
     }
+
+    // 处理 HTTP 错误状态码
+    if (error.response.status === 403) {
+      localStorage.removeItem("user-info");
+      const userStore = useUserInfoStore(pinia);
+      userStore.logOut();
+
+      Message.error("登录已过期，请重新登录");
+
+      const basePath = window.location.pathname.split("#")[0];
+      window.location.href = `${basePath}#/login`;
+
+      return Promise.reject(error);
+    }
+
+    if (error.response.status >= 500) {
+      Message.error(`服务异常（${error.response.status}），请稍后重试`);
+
+      return Promise.reject(error);
+    }
+
+    Message.error(error.message || "请求失败");
+
+    return Promise.reject(error);
   }
 );
 

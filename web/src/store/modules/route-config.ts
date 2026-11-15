@@ -23,6 +23,7 @@ export const routeConfigStore = () => {
   const cacheRoutes = ref<string[]>([]); // 所有可缓存路由的路由路径
   const tabsList = ref<Menu.MenuOptions[]>([]); // 标签页数据
   const currentRoute = ref<Menu.MenuOptions | object>({}); // 当前路由
+  const isInitializing = ref<boolean>(false); // 路由初始化进行中标记，防止守卫重入死循环
 
   /**
    * 设置tabs名称
@@ -126,30 +127,36 @@ export const routeConfigStore = () => {
    * 6、缓存一维路由
    */
   async function initSetRouter() {
-    // 1、获取过滤角色权限后的树，后端做排序处理
-    let { data } = await getRoutersAPI();
+    // 初始化标记：进行中时守卫不得重入，杜绝"空 routeTree -> next 重入 -> 再初始化"死循环
+    isInitializing.value = true;
+    try {
+      // 1、获取过滤角色权限后的树，后端做排序处理
+      let { data } = await getRoutersAPI();
 
-    // 验证数据有效性
-    if (!data || !Array.isArray(data) || data.length === 0) {
-      return;
-    }
-
-    // 2、获取路由树转换的一维路由
-    let flatRoute = linearArray(data);
-    // 3、将模块设置为真实模块
-    let realTree = await moduleReplacement(flatRoute);
-    // 4、动态添加路由
-    realTree.forEach((route: any) => {
-      if (route.meta.isFull) {
-        router.addRoute(route);
-      } else {
-        router.addRoute("layout", route);
+      // 验证数据有效性：空数据/结构不符视为初始化失败，抛语义错误由路由守卫捕获兜底
+      if (!data || !Array.isArray(data) || data.length === 0) {
+        throw new Error("路由数据为空或结构异常，请重新登录");
       }
-    });
-    // 5、存储路由树，用于生成菜单
-    routeTree.value = data;
-    // 6、缓存一维路由
-    routeList.value = flatRoute;
+
+      // 2、获取路由树转换的一维路由
+      let flatRoute = linearArray(data);
+      // 3、将模块设置为真实模块
+      let realTree = await moduleReplacement(flatRoute);
+      // 4、动态添加路由
+      realTree.forEach((route: any) => {
+        if (route.meta.isFull) {
+          router.addRoute(route);
+        } else {
+          router.addRoute("layout", route);
+        }
+      });
+      // 5、存储路由树，用于生成菜单
+      routeTree.value = data;
+      // 6、缓存一维路由
+      routeList.value = flatRoute;
+    } finally {
+      isInitializing.value = false;
+    }
   }
 
   return {
@@ -158,6 +165,7 @@ export const routeConfigStore = () => {
     cacheRoutes,
     tabsList,
     currentRoute,
+    isInitializing,
     setTabsTitle,
     setRoutePaths,
     setTabs,
