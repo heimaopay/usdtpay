@@ -74,7 +74,7 @@ async function handleLogin() {
 
   try {
     const { data } = await axios.post("/api/merchant/auth/login", {
-      account: form.account,
+      username: form.account,
       password: form.password,
     });
 
