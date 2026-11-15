@@ -128,6 +128,9 @@ func AutoMigrate() error {
 		&Rate{},
 		&Merchant{},
 		&UpstreamChannel{},
+		&MerchantUser{},
+		&AdminUser{},
+		&LoginLog{},
 	})
 }
 
