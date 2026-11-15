@@ -20,3 +20,10 @@ var Payment embed.FS
 //
 //go:embed all:checkout
 var Checkout embed.FS
+
+// Docs 内嵌对外文档（目前为商户/对接操作手册 docs/manual.md）。
+// 项目仓库是私有的，直接把 GitHub 链接发给商户会得到 404，
+// 因此手册随二进制一起分发，由 /manual 路由对外输出。
+//
+//go:embed all:docs
+var Docs embed.FS

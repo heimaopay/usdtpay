@@ -5,7 +5,7 @@
       <div class="banner-content">
         <h2>heimaopay 纯 U 直连支付网关</h2>
         <p>本系统已彻底剥离所有第三方中间商。资金点对点直达您的 TRC20 钱包，系统仅负责自动监听链上数据并触发业务回调。</p>
-        <a-button type="primary" size="small" style="margin-top: 12px;" href="https://github.com/heimaopay/usdtpay/blob/main/docs/商户后台及对接操作手册.md" target="_blank">查看完整对接手册</a-button>
+        <a-button type="primary" size="small" style="margin-top: 12px;" href="/manual" target="_blank">查看完整对接手册</a-button>
       </div>
     </div>
 

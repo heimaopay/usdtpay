@@ -45,23 +45,16 @@ func Handler() *gin.Engine {
 			return
 		}
 
-		sess := sessions.Default(ctx)
-		if secure, ok := sess.Get(conf.AdminSecureK).(bool); ok && secure {
-			ctx.HTML(200, "secure.html", gin.H{})
-			return
-		}
-
-		// 根路径跳转：优先取后台配置 home_redirect_url；未配置时兜底跳转默认仓库地址
-		url := model.GetC(model.HomeRedirectUrl)
-		if url == "" {
-			url = conf.Github
-		}
-		if url != "" {
+		// 后台配置了 home_redirect_url 时按配置跳转；
+		// 未配置时必须输出 SPA 入口，绝不能无条件 302：hash 路由的 # 之后内容不会发送到服务端，
+		// 对 GET / 的 302 会连同 /#/merchant/login、/#/login 等深链接一起劫持到仓库地址。
+		// 根路径"跳转仓库"由前端路由守卫承担（to.path === "/" 时 location.replace）。
+		if url := model.GetC(model.HomeRedirectUrl); url != "" {
 			ctx.Redirect(302, url)
 			return
 		}
 
-		ctx.HTML(200, "index.html", gin.H{"title": conf.Desc, "url": conf.Github})
+		ctx.HTML(200, "secure.html", gin.H{})
 	})
 
 	{

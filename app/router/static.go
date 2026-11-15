@@ -63,6 +63,19 @@ func staticInit(e *gin.Engine) {
 	e.SetHTMLTemplate(tmpl)
 	e.StaticFS("/payment/assets", http.FS(subFS(static.Payment, "payment/assets")))
 	e.StaticFS("/secure/assets", http.FS(subFS(static.Secure, "secure/assets")))
+
+	// 对接手册：随二进制内嵌分发。项目仓库为私有，直接给商户 GitHub 链接会 404，
+	// 因此由服务端自己输出（纯文本，浏览器可直接阅读）。
+	e.GET("/manual", func(ctx *gin.Context) {
+		data, err := fs.ReadFile(static.Docs, "docs/manual.md")
+		if err != nil {
+			ctx.String(http.StatusNotFound, "对接手册暂不可用")
+
+			return
+		}
+
+		ctx.Data(http.StatusOK, "text/plain; charset=utf-8", data)
+	})
 }
 
 func checkoutSource() (fs.FS, string, string) {
