@@ -89,7 +89,7 @@
 import { ref, reactive, onMounted } from "vue";
 import { Message } from "@arco-design/web-vue";
 import { IconPlus } from "@arco-design/web-vue/es/icon";
-import axios from "axios";
+import request from "@/api";
 
 const loading = ref(false);
 const submitLoading = ref(false);
@@ -120,9 +120,9 @@ const columns = [
 const fetchData = async () => {
   loading.value = true;
   try {
-    const res = await axios.post("/api/merchant/list", { page: pagination.current, size: pagination.pageSize });
-    if (res.data.code === 200) {
-      data.value = res.data.data.list || res.data.data;
+    const res = await request.post("/api/merchant/list", { page: pagination.current, size: pagination.pageSize });
+    if ((res as any).code === 200) {
+      data.value = (res as any).data.list || (res as any).data;
     }
   } catch (e) {
     Message.error("获取商户列表失败");
@@ -149,13 +149,13 @@ const handleSubmit = async () => {
   submitLoading.value = true;
   try {
     const url = form.id ? "/api/merchant/mod" : "/api/merchant/add";
-    const res = await axios.post(url, form);
-    if (res.data.code === 200) {
+    const res = await request.post(url, form);
+    if ((res as any).code === 200) {
       Message.success("保存成功");
       modalVisible.value = false;
       fetchData();
     } else {
-      Message.error(res.data.msg);
+      Message.error((res as any).msg);
     }
   } catch (e) {
     Message.error("请求失败");
@@ -167,12 +167,12 @@ const handleSubmit = async () => {
 // 删除指定商户
 const handleDelete = async (record: any) => {
   try {
-    const res = await axios.post("/api/merchant/del", { id: record.id });
-    if (res.data.code === 200) {
+    const res = await request.post("/api/merchant/del", { id: record.id });
+    if ((res as any).code === 200) {
       Message.success("删除成功");
       fetchData();
     } else {
-      Message.error(res.data.msg);
+      Message.error((res as any).msg);
     }
   } catch (e) {}
 };
@@ -190,12 +190,12 @@ const handleAssignAccountSubmit = async () => {
   accountSubmitLoading.value = true;
   try {
     // 这里改成了正确的后端路由 /api/merchant/user/add
-    const res = await axios.post("/api/merchant/user/add", accountForm);
-    if (res.data.code === 200) {
+    const res = await request.post("/api/merchant/user/add", accountForm);
+    if ((res as any).code === 200) {
       Message.success("账号分配成功");
       accountModalVisible.value = false;
     } else {
-      Message.error(res.data.msg);
+      Message.error((res as any).msg);
     }
   } catch (e) {
     Message.error("请求失败");

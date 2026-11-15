@@ -144,10 +144,8 @@ const onSubmit = async ({ errors }: ArcoDesign.ArcoSubmit) => {
   if (errors) return;
 
   try {
-    const response = await setsConfAPI([
-      { key: "admin_username", value: form.value.admin_username },
-      { key: "admin_secure", value: form.value.admin_secure }
-    ]);
+    // 只提交安全入口，管理账号不再提交给后端
+    const response = await setsConfAPI([{ key: "admin_secure", value: form.value.admin_secure }]);
 
     if (response && response.code === 200) {
       Message.success("设置保存成功！");

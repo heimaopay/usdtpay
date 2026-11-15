@@ -5,6 +5,7 @@
       <div class="banner-content">
         <h2>heimaopay 纯 U 直连支付网关</h2>
         <p>本系统已彻底剥离所有第三方中间商。资金点对点直达您的 TRC20 钱包，系统仅负责自动监听链上数据并触发业务回调。</p>
+        <a-button type="primary" size="small" style="margin-top: 12px;" href="https://github.com/heimaopay/usdtpay/blob/main/docs/商户后台及对接操作手册.md" target="_blank">查看完整对接手册</a-button>
       </div>
     </div>
 
@@ -72,7 +73,7 @@
 
 <script setup lang="ts">
 const apiData = [
-  { key: '支付网关', value: 'https://usdt.heimaopay.top/payments/epay/v1/order/create-transaction' },
+  { key: '支付网关', value: 'https://usdt.heimaopay.top/api/pay/unifiedOrder' },
   { key: '商户ID (PID)', value: '前往后台 [系统管理 -> 支付密钥] 获取' },
   { key: '商户密钥 (Secret)', value: '同上页面获取' },
   { key: '支付类型', value: 'USDT-TRC20' },
