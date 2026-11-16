@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/v03413/bepusdt/app/conf"
@@ -179,6 +180,12 @@ func isSafeConfKeyTail(tail string) bool {
 }
 
 func (Conf) Set(ctx *gin.Context) {
+	if model.WriteRateLimited("conf_write", ctx.ClientIP(), 30, time.Minute) {
+		base.Response(ctx, 429, "操作过于频繁，请稍后再试")
+
+		return
+	}
+
 	var req confReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		base.BadRequest(ctx, err.Error())
@@ -305,6 +312,12 @@ func (Conf) Gets(ctx *gin.Context) {
 }
 
 func (Conf) Sets(ctx *gin.Context) {
+	if model.WriteRateLimited("conf_write", ctx.ClientIP(), 30, time.Minute) {
+		base.Response(ctx, 429, "操作过于频繁，请稍后再试")
+
+		return
+	}
+
 	var req confSetsReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		base.BadRequest(ctx, err.Error())

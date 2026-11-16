@@ -16,6 +16,7 @@ import (
 	"github.com/v03413/bepusdt/app/model"
 	"github.com/v03413/bepusdt/app/utils"
 	"github.com/xssnick/tonutils-go/address"
+	"github.com/xssnick/tonutils-go/liteclient"
 	"github.com/xssnick/tonutils-go/tlb"
 	tgo "github.com/xssnick/tonutils-go/ton"
 )
@@ -418,8 +419,21 @@ func (t *ton) tradeConfirmHandle(context.Context) {
 
 func (t *ton) client() tgo.APIClientWrapped {
 	t.clientOnce.Do(func() {
-		t.api = utils.NewTonClient(model.GetC(model.RpcGlobalConfigUrlTon))
+		client, err := utils.NewTonClient(model.GetC(model.RpcGlobalConfigUrlTon))
+		if err != nil {
+			// 初始化失败（出站校验拒绝或配置源异常）：不 panic，
+			// 置空 api 后由下方兜底返回空连接池客户端，链上调用统一报错
+			log.Error("TON 客户端初始化失败，链上同步不可用：", err.Error())
+			t.api = nil
+		} else {
+			t.api = client
+		}
 	})
+
+	if t.api == nil {
+		// 空连接池：所有链上调用返回 ErrNoActiveConnections，而不是 panic 或内网外呼
+		return tgo.NewAPIClient(liteclient.NewConnectionPool()).WithRetryTimeout(1, time.Second)
+	}
 
 	return t.api
 }

@@ -2,6 +2,10 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
@@ -21,13 +25,43 @@ func IsValidTonAddress(value string) bool {
 	return err == nil
 }
 
-func NewTonClient(configUrl string) tgo.APIClientWrapped {
-	pool := liteclient.NewConnectionPool()
-	if err := pool.AddConnectionsFromConfigUrl(context.Background(), configUrl); err != nil {
-		panic(err)
+// NewTonClient 按 configUrl 初始化 TON 客户端。
+// 渗透测试实证：liteclient.AddConnectionsFromConfigUrl 内部用裸 HTTP 拉配置，
+// 配置源被篡改为内网地址（169.254.169.254）时会真的发起连接（SSRF）。
+// 因此这里改为：先 ValidateOutboundURL 校验 URL，再用带出站 IP 二次校验的安全客户端
+// 拉取配置 JSON，最后把解析好的配置交给连接池——整条链路不再有未防护的外呼。
+// 失败一律返回 error，绝不允许 panic。
+func NewTonClient(configUrl string) (tgo.APIClientWrapped, error) {
+	if err := ValidateOutboundURL(configUrl); err != nil {
+		return nil, err
 	}
 
-	return tgo.NewAPIClient(pool).WithRetryTimeout(3, time.Second*5)
+	resp, err := NewSafeHTTPClient(time.Second * 10).Get(configUrl)
+	if err != nil {
+		return nil, err
+	}
+
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("TON 配置源返回异常状态码 %d", resp.StatusCode)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
+	if err != nil {
+		return nil, err
+	}
+
+	var config liteclient.GlobalConfig
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return nil, err
+	}
+
+	pool := liteclient.NewConnectionPool()
+	if err := pool.AddConnectionsFromConfig(context.Background(), &config); err != nil {
+		return nil, err
+	}
+
+	return tgo.NewAPIClient(pool).WithRetryTimeout(3, time.Second*5), nil
 }
 
 func GetJettonWalletAddr(api tgo.APIClientWrapped, master *address.Address, owner *address.Address) (*address.Address, error) {

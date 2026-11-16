@@ -168,6 +168,25 @@ func loginIPKey(scope, ip string) string {
 	return loginIPPrefix + scope + ":" + ip
 }
 
+// ---- 通用写接口 IP 限流（后台配置修改等高危写操作） ----
+
+// WriteRateLimited 单 IP 对指定场景写接口在窗口期内的请求数达到上限即拒绝（检查并计数一体）。
+// 渗透测试实证：/api/conf/set 曾被单 IP 以每秒一次的频率连续调用 239 次并全部成功。
+func WriteRateLimited(scene, ip string, max int, window time.Duration) bool {
+	key := "write_rl:" + scene + ":" + ip
+
+	n := 0
+	if v, ok := cache.Get(key); ok {
+		if c, ok := v.(int); ok {
+			n = c
+		}
+	}
+
+	cache.Set(key, n+1, window)
+
+	return n+1 > max
+}
+
 // ---- 凭据强度策略（超管与商户共用） ----
 
 // ValidatePasswordStrength 密码 ≥8 位且必须同时包含字母和数字

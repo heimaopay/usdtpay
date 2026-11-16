@@ -399,6 +399,7 @@ func (Auth) Login(ctx *gin.Context) {
 		// 用户名不存在也做等价耗时比对，抹平响应时间差
 		model.BcryptDummyCompare(req.Password)
 		model.RecordLoginFail(model.SessionScopeAdmin, req.Username)
+		model.RecordLoginLog(model.LoginScopeAdmin, 0, req.Username, ctx.ClientIP(), ctx.Request.UserAgent(), false)
 		base.Response(ctx, 400, "用户名或密码错误")
 
 		return
@@ -407,6 +408,7 @@ func (Auth) Login(ctx *gin.Context) {
 	var password = model.GetK(model.AdminPassword)
 	if bcrypt.CompareHashAndPassword([]byte(password), []byte(req.Password)) != nil {
 		model.RecordLoginFail(model.SessionScopeAdmin, req.Username)
+		model.RecordLoginLog(model.LoginScopeAdmin, 0, req.Username, ctx.ClientIP(), ctx.Request.UserAgent(), false)
 		base.Response(ctx, 400, "用户名或密码错误")
 
 		return
@@ -426,6 +428,9 @@ func (Auth) Login(ctx *gin.Context) {
 
 	model.SetK(model.AdminLoginIP, ctx.ClientIP())
 	model.SetK(model.AdminLoginAt, cast.ToString(time.Now().Format(time.DateTime)))
+
+	// 渗透测试暴露的盲区：超管登录此前不写审计日志，无法追溯攻击者登录行为
+	model.RecordLoginLog(model.LoginScopeAdmin, 0, req.Username, ctx.ClientIP(), ctx.Request.UserAgent(), true)
 
 	base.Response(ctx, 200, gin.H{"token": token, "types": model.GetAllAlias()})
 }

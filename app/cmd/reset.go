@@ -175,7 +175,7 @@ var Reset = &cli.Command{
 		entrance := flagEntrance
 		if entrance == "" && !custom {
 			var err error
-			if entrance, err = randomHex(12); err != nil {
+			if entrance, err = randomHex(8); err != nil {
 
 				return err
 			}

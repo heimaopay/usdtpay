@@ -63,7 +63,12 @@ func (wa *Wallet) Validate() error {
 		if err != nil {
 			return err
 		}
-		addr, err := utils.GetJettonWalletAddr(utils.NewTonClient(GetC(RpcGlobalConfigUrlTon)), address.MustParseAddr(conf.UsdtTon), owner)
+		tonClient, err := utils.NewTonClient(GetC(RpcGlobalConfigUrlTon))
+		if err != nil {
+			return err
+		}
+
+		addr, err := utils.GetJettonWalletAddr(tonClient, address.MustParseAddr(conf.UsdtTon), owner)
 		if err != nil {
 			return err
 		}
